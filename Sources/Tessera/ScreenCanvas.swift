@@ -37,6 +37,18 @@ public struct ScreenCanvas: Equatable, Sendable {
         return resolved
     }
 
+    /// Blanks the halves of wide characters that extend beyond a nonempty paint range, keeping their styles.
+    private mutating func clearSplitCharacters(row: Int, columns: Range<Int>) {
+        let start = columns.lowerBound
+        let end = columns.upperBound
+        if start > 0, rows[row][start].text.isEmpty {
+            rows[row][start - 1].text = " "
+        }
+        if end < width, rows[row][end].text.isEmpty {
+            rows[row][end].text = " "
+        }
+    }
+
     /// Writes `text` at `row`, `column`, clipped to `maxWidth` columns and to the canvas. A zero-width character joins the
     /// cell before it.
     public mutating func write(_ text: String, row: Int, column: Int, style: ScreenLine.Style = .plain, maxWidth: Int? = nil) {
@@ -51,6 +63,7 @@ public struct ScreenCanvas: Equatable, Sendable {
                 continue
             }
             if col + size > limit { break }
+            clearSplitCharacters(row: row, columns: col..<(col + size))
             rows[row][col] = Cell(text: String(character), style: resolved(style, row: row, column: col))
             if size == 2 {
                 rows[row][col + 1] = Cell(text: "", style: resolved(style, row: row, column: col + 1))
@@ -67,16 +80,33 @@ public struct ScreenCanvas: Equatable, Sendable {
         let (end, overflow) = column.addingReportingOverflow(fillWidth)
         let clippedEnd = overflow ? width : min(width, end)
         guard start < clippedEnd else { return }
+        clearSplitCharacters(row: row, columns: start..<clippedEnd)
         for col in start..<clippedEnd {
             rows[row][col] = Cell(text: " ", style: resolved(style, row: row, column: col))
         }
     }
 
     /// Copies the first `columns` columns of `other`, in the rows `lines`, onto this canvas from `column`. A region drawn on a
-    /// canvas of its own lands where it belongs, with the cells and styles it was drawn with.
+    /// canvas of its own lands where it belongs, with the cells and styles it was drawn with. Wide characters cut by
+    /// either edge of the copy are skipped.
     public mutating func place(_ other: ScreenCanvas, column: Int, lines: Range<Int>, columns: Int) {
-        for row in lines where row >= 0 && row < height && row < other.height {
-            for offset in 0..<max(0, min(columns, other.width)) where column + offset >= 0 && column + offset < width {
+        let copyWidth = min(columns, other.width)
+        guard copyWidth > 0, width > 0, column > -copyWidth, column < width else { return }
+        let first = max(0, -column)
+        let end = first + min(copyWidth - first, width - max(0, column))
+        let top = max(0, lines.lowerBound)
+        let bottom = min(lines.upperBound, height, other.height)
+        guard top < bottom else { return }
+
+        for row in top..<bottom {
+            var start = first
+            var stop = end
+            if other.rows[row][start].text.isEmpty { start += 1 }
+            if stop < other.width, other.rows[row][stop].text.isEmpty { stop -= 1 }
+            guard start < stop else { continue }
+
+            clearSplitCharacters(row: row, columns: (column + start)..<(column + stop))
+            for offset in start..<stop {
                 rows[row][column + offset] = other.rows[row][offset]
             }
         }
