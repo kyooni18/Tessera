@@ -62,8 +62,12 @@ public struct ScreenCanvas: Equatable, Sendable {
 
     /// Paints `width` columns from `column` with the style, leaving the text as blank cells.
     public mutating func fill(row: Int, column: Int, width fillWidth: Int, style: ScreenLine.Style) {
-        guard row >= 0, row < height else { return }
-        for col in max(0, column)..<min(width, column + fillWidth) {
+        guard row >= 0, row < height, fillWidth > 0 else { return }
+        let start = max(0, column)
+        let (end, overflow) = column.addingReportingOverflow(fillWidth)
+        let clippedEnd = overflow ? width : min(width, end)
+        guard start < clippedEnd else { return }
+        for col in start..<clippedEnd {
             rows[row][col] = Cell(text: " ", style: resolved(style, row: row, column: col))
         }
     }

@@ -2,6 +2,21 @@ import Testing
 @testable import Tessera
 
 @Suite struct WidgetsTests {
+    @Test func canvasFillClipsToTheRow() {
+        var canvas = ScreenCanvas(width: 4, height: 1)
+        canvas.write("abcd", row: 0, column: 0)
+
+        canvas.fill(row: 0, column: -4, width: 2, style: .plain)
+        canvas.fill(row: 0, column: 5, width: 2, style: .plain)
+        canvas.fill(row: 0, column: 1, width: -1, style: .plain)
+        #expect(canvas.text(row: 0) == "abcd")
+
+        canvas.fill(row: 0, column: -1, width: 2, style: .plain)
+        #expect(canvas.text(row: 0) == " bcd")
+        canvas.fill(row: 0, column: 3, width: Int.max, style: .plain)
+        #expect(canvas.text(row: 0) == " bc ")
+    }
+
     @Test func barFillsInEighths() {
         var canvas = ScreenCanvas(width: 10, height: 1)
         canvas.drawBar(row: 0, column: 0, width: 4, fraction: 0.5, fill: .plain)
