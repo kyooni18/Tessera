@@ -39,12 +39,18 @@ public struct ScreenSelection: Equatable, Sendable {
         return lower < upper ? lower..<upper : nil
     }
 
+    /// The selected rows that `canvas` has. A selection outlives the frame it was made on, so after the terminal shrinks it
+    /// may lie partly or wholly outside.
+    private func rows(in canvas: ScreenCanvas) -> Range<Int> {
+        let (start, end) = ordered
+        return (start.row..<(end.row + 1)).clamped(to: 0..<canvas.height)
+    }
+
     /// The selected text of `canvas`: each row's cells, without the spaces that end it, joined by line breaks.
     public func text(in canvas: ScreenCanvas) -> String {
-        let (start, end) = ordered
         guard !isEmpty else { return "" }
         var lines: [String] = []
-        for row in max(0, start.row)...min(end.row, canvas.height - 1) {
+        for row in rows(in: canvas) {
             guard let range = columns(row: row, width: canvas.width) else { lines.append(""); continue }
             var line = ""
             for column in range { line += canvas[row, column].text }
@@ -55,9 +61,8 @@ public struct ScreenSelection: Equatable, Sendable {
 
     /// Marks the selected cells on `canvas` in the selection colours.
     public func highlight(_ canvas: inout ScreenCanvas) {
-        let (start, end) = ordered
         guard !isEmpty else { return }
-        for row in max(0, start.row)...min(end.row, canvas.height - 1) {
+        for row in rows(in: canvas) {
             guard let range = columns(row: row, width: canvas.width) else { continue }
             canvas.restyle(row: row, columns: range) { style in
                 style.background = .selected
