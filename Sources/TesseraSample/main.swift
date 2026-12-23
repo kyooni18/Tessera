@@ -18,10 +18,16 @@ func greet(_ name: String) -> String {
     return "안녕, \\(name)! ✅ \\(count)"
 }
 ```
+
+| Widget | 상태 | Cells |
+|:--|:-:|--:|
+| `drawBox` | ✅ 완료 | 1,240 |
+| **Table** | 🚀 new | 96 |
+| List | 진행 중 | 310 |
 """
 
 func sampleScreen() -> ScreenCanvas {
-    var canvas = ScreenCanvas(width: 92, height: 20)
+    var canvas = ScreenCanvas(width: 92, height: 25)
     let (main, footer) = Rect(width: canvas.width, height: canvas.height).splitBottom(1)
     let (side, body) = main.splitLeft(30)
     let (top, bottom) = side.splitTop(12)

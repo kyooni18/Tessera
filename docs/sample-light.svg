@@ -1,11 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="828" height="360" viewBox="0 0 828 360">
+<svg xmlns="http://www.w3.org/2000/svg" width="828" height="450" viewBox="0 0 828 450">
 <title>Tessera sample screen</title>
-<rect width="828" height="360" fill="#fafafa"/>
+<rect width="828" height="450" fill="#fafafa"/>
 <g shape-rendering="crispEdges">
 <rect x="9" y="72" width="252" height="18" fill="#d2e1f4"/>
 <rect x="432" y="126" width="63" height="18" fill="#f0f0f0"/>
 <rect x="288" y="162" width="387" height="126" fill="#f0f0f0"/>
-<rect x="0" y="342" width="828" height="18" fill="#f3f3f3"/>
+<rect x="288" y="342" width="63" height="18" fill="#f0f0f0"/>
+<rect x="0" y="432" width="828" height="18" fill="#f3f3f3"/>
 </g>
 <g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="15" fill="#1e1e1e">
 <path d="M9 9.5Q4.5 9.5 4.5 14V18M9 9.5H18" fill="none" stroke="#cecece"/>
@@ -127,11 +128,47 @@
 <path d="M90 324h108v-18h-108zM198 306h1.125v18h-1.125z" fill="#c01c28"/>
 <text x="225 234 243" y="320">93%</text>
 <path d="M265.5 306V324M274.5 306V324" fill="none" stroke="#cecece"/>
+<text x="288 297 306 315 324 333" y="320" font-weight="bold">Widget</text>
+<path d="M364.5 306V324" fill="none" stroke="#cecece"/>
+<text x="396" y="320" text-anchor="middle" font-weight="bold">상</text><text x="414" y="320" text-anchor="middle" font-weight="bold">태</text>
+<path d="M454.5 306V324" fill="none" stroke="#cecece"/>
+<text x="468 477 486 495 504" y="320" font-weight="bold">Cells</text>
 <path d="M823.5 306V324" fill="none" stroke="#cecece"/>
-<path d="M9 333.5Q4.5 333.5 4.5 329V324M9 333.5H261M261 333.5Q265.5 333.5 265.5 329V324M279 333.5Q274.5 333.5 274.5 329V324M279 333.5H819M819 333.5Q823.5 333.5 823.5 329V324" fill="none" stroke="#cecece"/>
-<text x="9" y="356" fill="#1c71d8" font-weight="bold">❯</text>
-<text x="36" y="356" text-anchor="middle">다</text><text x="54" y="356" text-anchor="middle">음</text><text x="81" y="356" text-anchor="middle">작</text><text x="99" y="356" text-anchor="middle">업</text>
-<text x="612" y="356" fill="#606060">↑</text><text x="621" y="356" fill="#606060">↓</text><text x="639 648 657 666" y="356" fill="#606060">move</text><text x="693" y="356" fill="#606060">⏎</text><text x="711 720 729 738" y="356" fill="#606060">open</text><text x="765" y="356" fill="#606060">q</text><text x="783 792 801 810" y="356" fill="#606060">quit</text>
+<path d="M4.5 324V342" fill="none" stroke="#cecece"/>
+<path d="M265.5 324V342M274.5 324V342" fill="none" stroke="#cecece"/>
+<path d="M288 333.5H360M360 333.5H369M364.5 324V342M369 333.5H450M450 333.5H459M454.5 324V342M459 333.5H513" fill="none" stroke="#cecece"/>
+<path d="M823.5 324V342" fill="none" stroke="#cecece"/>
+<path d="M4.5 342V360" fill="none" stroke="#cecece"/>
+<path d="M265.5 342V360M274.5 342V360" fill="none" stroke="#cecece"/>
+<text x="288 297 306 315 324 333 342" y="356" fill="#1d58a0">drawBox</text>
+<path d="M364.5 342V360" fill="none" stroke="#cecece"/>
+<text x="387" y="356" text-anchor="middle">✅</text><text x="414" y="356" text-anchor="middle">완</text><text x="432" y="356" text-anchor="middle">료</text>
+<path d="M454.5 342V360" fill="none" stroke="#cecece"/>
+<text x="468 477 486 495 504" y="356">1,240</text>
+<path d="M823.5 342V360" fill="none" stroke="#cecece"/>
+<path d="M4.5 360V378" fill="none" stroke="#cecece"/>
+<path d="M265.5 360V378M274.5 360V378" fill="none" stroke="#cecece"/>
+<text x="288 297 306 315 324" y="374" font-weight="bold">Table</text>
+<path d="M364.5 360V378" fill="none" stroke="#cecece"/>
+<text x="387" y="374" text-anchor="middle">🚀</text><text x="405 414 423" y="374">new</text>
+<path d="M454.5 360V378" fill="none" stroke="#cecece"/>
+<text x="495 504" y="374">96</text>
+<path d="M823.5 360V378" fill="none" stroke="#cecece"/>
+<path d="M4.5 378V396" fill="none" stroke="#cecece"/>
+<path d="M265.5 378V396M274.5 378V396" fill="none" stroke="#cecece"/>
+<text x="288 297 306 315" y="392">List</text>
+<path d="M364.5 378V396" fill="none" stroke="#cecece"/>
+<text x="387" y="392" text-anchor="middle">진</text><text x="405" y="392" text-anchor="middle">행</text><text x="432" y="392" text-anchor="middle">중</text>
+<path d="M454.5 378V396" fill="none" stroke="#cecece"/>
+<text x="486 495 504" y="392">310</text>
+<path d="M823.5 378V396" fill="none" stroke="#cecece"/>
+<path d="M4.5 396V414" fill="none" stroke="#cecece"/>
+<path d="M265.5 396V414M274.5 396V414" fill="none" stroke="#cecece"/>
+<path d="M823.5 396V414" fill="none" stroke="#cecece"/>
+<path d="M9 423.5Q4.5 423.5 4.5 419V414M9 423.5H261M261 423.5Q265.5 423.5 265.5 419V414M279 423.5Q274.5 423.5 274.5 419V414M279 423.5H819M819 423.5Q823.5 423.5 823.5 419V414" fill="none" stroke="#cecece"/>
+<text x="9" y="446" fill="#1c71d8" font-weight="bold">❯</text>
+<text x="36" y="446" text-anchor="middle">다</text><text x="54" y="446" text-anchor="middle">음</text><text x="81" y="446" text-anchor="middle">작</text><text x="99" y="446" text-anchor="middle">업</text>
+<text x="612" y="446" fill="#606060">↑</text><text x="621" y="446" fill="#606060">↓</text><text x="639 648 657 666" y="446" fill="#606060">move</text><text x="693" y="446" fill="#606060">⏎</text><text x="711 720 729 738" y="446" fill="#606060">open</text><text x="765" y="446" fill="#606060">q</text><text x="783 792 801 810" y="446" fill="#606060">quit</text>
 </g>
-<rect x="108" y="342" width="2" height="18" fill="#1c71d8"/>
+<rect x="108" y="432" width="2" height="18" fill="#1c71d8"/>
 </svg>

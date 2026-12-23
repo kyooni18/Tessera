@@ -16,7 +16,7 @@ public struct MarkdownLine: Equatable {
 
 /// An assistant's Markdown, laid out the way the Rust `markdown_lines_fit` draws it: headings with a marker, bullets,
 /// quotes, rules, tables, fenced code panels with their language label, and inline emphasis, code and links, each in its
-/// own style.
+/// own style. Tables differ on purpose: see `MarkdownTable`.
 public enum Markdown {
     public typealias Style = ScreenLine.Style
 
@@ -54,9 +54,7 @@ public enum Markdown {
     }
 
     private static func parse(_ content: String, width: Int) -> [MarkdownLine] {
-        // Models write HTML line breaks into their replies. A `<br>` reads as the line break it is, not as the raw tag.
-        let broken = content.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
-        let source = broken.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let source = sourceLines(content)
         var lines: [MarkdownLine] = []
         var index = 0
         while index < source.count {
@@ -82,13 +80,11 @@ public enum Markdown {
                     index += 2
                     continue
                 }
-                if isTableSeparator(source[index + 1]) && looksLikeTableRow(line) {
-                    lines.append(tableLine(line, header: true))
-                    index += 2
-                    while index < source.count && looksLikeTableRow(source[index]) {
-                        lines.append(tableLine(source[index], header: false))
-                        index += 1
-                    }
+                if let end = tableEnd(source, from: index) {
+                    let table = MarkdownTable(header: line, separator: source[index + 1], rows: Array(source[(index + 2)..<end]),
+                                              isOpen: end == source.count)
+                    lines += table.lines(width: width)
+                    index = end
                     continue
                 }
             }
@@ -125,6 +121,29 @@ public enum Markdown {
             index += 1
         }
         return lines
+    }
+
+    /// The lines of `content`. Models write HTML line breaks into their replies: a `<br>` reads as the line break it is, not
+    /// as the raw tag. In a table it breaks the line inside its cell, so the table keeps it.
+    private static func sourceLines(_ content: String) -> [String] {
+        let raw = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard content.range(of: "<br", options: .caseInsensitive) != nil else { return raw }
+        var lines: [String] = []
+        var index = 0
+        while index < raw.count {
+            if let end = tableEnd(raw, from: index) {
+                lines += raw[index..<end]
+                index = end
+            } else {
+                lines += breakingLines(raw[index]).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+                index += 1
+            }
+        }
+        return lines
+    }
+
+    static func breakingLines(_ text: String) -> String {
+        text.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
     }
 
     // MARK: Blocks
@@ -171,15 +190,6 @@ public enum Markdown {
         }
         let style = level <= 2 ? Style(.heading, bold: true) : Style(.text, bold: true)
         return MarkdownLine(spans: [ScreenLine(marker, markerStyle)] + inline(text, base: style))
-    }
-
-    private static func tableLine(_ line: String, header: Bool) -> MarkdownLine {
-        var spans: [ScreenLine] = []
-        for (index, cell) in tableCells(line).enumerated() {
-            if index > 0 { spans.append(ScreenLine(" │ ", ruleStyle)) }
-            spans += inline(trim(cell), base: header ? .bold : .plain)
-        }
-        return MarkdownLine(spans: spans)
     }
 
     // MARK: Block recognition
@@ -259,22 +269,34 @@ public enum Markdown {
         return trimmed.contains("|") && !trimmed.isEmpty
     }
 
+    /// The end of the table whose header is at `start`, or `nil` when no table starts there.
+    private static func tableEnd(_ source: [String], from start: Int) -> Int? {
+        guard start + 1 < source.count, looksLikeTableRow(source[start]) else { return nil }
+        let separator = source[start + 1]
+        guard isTableSeparator(separator) || (start + 2 == source.count && isArrivingSeparator(separator)) else { return nil }
+        var end = start + 2
+        while end < source.count, looksLikeTableRow(source[end]), openingFence(source[end]) == nil,
+              atxHeading(source[end]) == nil, blockQuote(source[end]) == nil {
+            end += 1
+        }
+        return end
+    }
+
     private static func isTableSeparator(_ line: String) -> Bool {
-        let cells = tableCells(line)
+        let cells = MarkdownTable.cells(line)
+        // Without a pipe, one or two dashes are more likely a list item or text.
+        let minimum = line.contains("|") ? 1 : 3
         return !cells.isEmpty && cells.allSatisfy { cell in
-            var value = Substring(trim(cell))
+            var value = Substring(cell)
             while value.first == ":" { value = value.dropFirst() }
             while value.last == ":" { value = value.dropLast() }
-            let dashes = trim(String(value))
-            return dashes.count >= 3 && dashes.allSatisfy { $0 == "-" }
+            return value.count >= minimum && value.allSatisfy { $0 == "-" }
         }
     }
 
-    private static func tableCells(_ line: String) -> [String] {
-        var trimmed = Substring(trim(line))
-        while trimmed.first == "|" { trimmed = trimmed.dropFirst() }
-        while trimmed.last == "|" { trimmed = trimmed.dropLast() }
-        return trimmed.split(separator: "|", omittingEmptySubsequences: false).map(String.init)
+    /// Whether the last line of a streamed text is the start of a separator row, so the table does not wait for all of it.
+    private static func isArrivingSeparator(_ line: String) -> Bool {
+        line.contains("|") && line.allSatisfy { "|:-".contains($0) || $0.isWhitespace }
     }
 
     // MARK: Inline
@@ -555,7 +577,7 @@ public enum Markdown {
         line.prefix(while: { $0.isWhitespace }).utf8.count
     }
 
-    private static func trim(_ value: String) -> String {
+    static func trim(_ value: String) -> String {
         trimEnd(trimStart(value))
     }
 

@@ -12,7 +12,7 @@ Screens paint into a `ScreenCanvas` using style roles (`.accent`, `.muted`, …)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/sample-dark.svg">
-  <img alt="A sample Tessera screen: a task list, progress bars, and Markdown with highlighted code" src="docs/sample-light.svg">
+  <img alt="A sample Tessera screen: a task list, progress bars, and Markdown with highlighted code and a table" src="docs/sample-light.svg">
 </picture>
 
 ## Hidden characters
@@ -23,6 +23,12 @@ gives the original text, and links percent-encode them. Characters that shape th
 emoji, Persian and Indic text, variation selectors, flags, jamo and combining marks (up to eight on a letter). A tab is four
 blank columns. Emoji such as ❤️ and 1️⃣ take two columns; the renderer places the cell after one itself, so a terminal that
 measures it differently cannot shift the row.
+
+## Markdown tables
+
+`Markdown` lays a table out as a whole: columns are measured in terminal cells and aligned as the separator row says. When a
+table is too wide, its widest columns shrink and wrap inside their cells. When even that is unreadable, each row becomes a
+block of `header: value` lines. A table that is still being streamed is drawn from the start of its separator row.
 
 ## Screens as SVG
 
