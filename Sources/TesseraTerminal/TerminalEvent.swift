@@ -10,7 +10,7 @@ public struct KeyModifiers: OptionSet, Hashable, Sendable {
 
     /// The modifiers of an xterm or kitty modifier parameter, which is one more than the bit mask.
     init(parameter: Int) {
-        let mask = max(0, parameter - 1)
+        let mask = max(1, parameter) - 1
         var modifiers = KeyModifiers()
         if mask & 1 != 0 { modifiers.insert(.shift) }
         if mask & 2 != 0 { modifiers.insert(.alt) }

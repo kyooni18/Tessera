@@ -40,6 +40,21 @@ import Testing
         #expect(parser.feed([0xAC]) == [.key(KeyEvent(.char("€")))])
     }
 
+    @Test(arguments: ["\u{1B}[99999999999u", "\u{1B}[27;1;99999999999~", "\u{1B}[55296u"])
+    func dropsInvalidReportedCodePoints(_ sequence: String) {
+        #expect(events(sequence + "x") == [.key(KeyEvent(.char("x")))])
+    }
+
+    @Test(arguments: ["00000000/00/00", "ffffff/00/00", "ff/00//00", "ff/00/zz/00", "+f/00/00"])
+    func dropsMalformedBackgroundReplies(_ channels: String) {
+        #expect(events("\u{1B}]11;rgb:\(channels)", "\u{7}x") == [.key(KeyEvent(.char("x")))])
+    }
+
+    @Test func handlesMinimumCSIParameters() {
+        #expect(events("\u{1B}[65;\(Int.min)u") == [.key(KeyEvent(.char("A")))])
+        #expect(events("\u{1B}[<0;\(Int.min);1M\u{1B}[<0;1;\(Int.min)Mx") == [.key(KeyEvent(.char("x")))])
+    }
+
     @Test func mousePasteFocusAndBackground() {
         #expect(events("\u{1B}[<0;10;5M\u{1B}[<32;11;5M\u{1B}[<0;11;5m\u{1B}[<65;1;1M") == [
             .mouse(MouseEvent(button: .left, kind: .press, row: 4, column: 9)),
@@ -50,5 +65,6 @@ import Testing
         #expect(events("\u{1B}[200~line\r\u{1B}[A", "two\u{1B}[20", "1~x") == [.paste("line\n\u{1B}[Atwo"), .key(KeyEvent(.char("x")))])
         #expect(events("\u{1B}[I\u{1B}[O") == [.focus(true), .focus(false)])
         #expect(events("\u{1B}]11;rgb:ffff/8080/0000\u{1B}\\") == [.background(RGB(255, 128, 0))])
+        #expect(events("\u{1B}]11;rgb:f/80/000\u{7}") == [.background(RGB(255, 128, 0))])
     }
 }

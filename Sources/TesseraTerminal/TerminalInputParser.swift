@@ -263,7 +263,8 @@ public struct TerminalInputParser: Sendable {
         case 57414: return KeyEvent(.enter, modifiers) // keypad Enter
         case 57441...57454: return nil // lone modifier keys
         default:
-            guard codepoint >= 32, let scalar = Unicode.Scalar(UInt32(codepoint)) else { return nil }
+            guard codepoint >= 32, let value = UInt32(exactly: codepoint),
+                  let scalar = Unicode.Scalar(value) else { return nil }
             return KeyEvent(.char(Character(scalar)), modifiers)
         }
     }
@@ -271,8 +272,9 @@ public struct TerminalInputParser: Sendable {
     private static func mouse(_ params: [[Int?]], released: Bool) -> MouseEvent? {
         guard params.count >= 3 else { return nil }
         let code = (params[0].first ?? 0) ?? 0
-        let column = ((params[1].first ?? 1) ?? 1) - 1
-        let row = ((params[2].first ?? 1) ?? 1) - 1
+        let column = (params[1].first ?? 1) ?? 1
+        let row = (params[2].first ?? 1) ?? 1
+        guard column > Int.min, row > Int.min else { return nil }
         var modifiers = KeyModifiers()
         if code & 4 != 0 { modifiers.insert(.shift) }
         if code & 8 != 0 { modifiers.insert(.alt) }
@@ -285,7 +287,7 @@ public struct TerminalInputParser: Sendable {
             button = [.left, .middle, .right, .none][code & 3]
         }
         let kind: MouseEvent.Kind = released ? .release : motion ? (button == .none ? .move : .drag) : .press
-        return MouseEvent(button: button, kind: kind, row: row, column: column, modifiers: modifiers)
+        return MouseEvent(button: button, kind: kind, row: row - 1, column: column - 1, modifiers: modifiers)
     }
 
     /// An OSC reply, ended by BEL or ST. Only the OSC 11 background colour is read.
@@ -306,13 +308,16 @@ public struct TerminalInputParser: Sendable {
     private static func oscEvent(_ body: ArraySlice<UInt8>) -> TerminalEvent? {
         let text = String(decoding: body, as: UTF8.self)
         guard text.hasPrefix("11;rgb:") else { return nil }
-        let channels = text.dropFirst(7).split(separator: "/").compactMap { field -> UInt8? in
-            guard let value = UInt32(field, radix: 16), !field.isEmpty else { return nil }
+        let fields = text.dropFirst(7).split(separator: "/", maxSplits: 3, omittingEmptySubsequences: false)
+        guard fields.count == 3 else { return nil }
+        var channels: [UInt8] = []
+        for field in fields {
+            guard (1...4).contains(field.utf8.count), field.allSatisfy(\.isHexDigit),
+                  let value = UInt32(field, radix: 16) else { return nil }
             // Each channel has 1 to 4 hex digits; scale it to 8 bits.
-            let maximum = (UInt32(1) << (4 * UInt32(field.count))) - 1
-            return UInt8((value * 255 + maximum / 2) / maximum)
+            let maximum = (UInt32(1) << (4 * field.utf8.count)) - 1
+            channels.append(UInt8((value * 255 + maximum / 2) / maximum))
         }
-        guard channels.count == 3 else { return nil }
         return .background(RGB(channels[0], channels[1], channels[2]))
     }
 
