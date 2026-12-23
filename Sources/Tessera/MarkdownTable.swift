@@ -86,7 +86,8 @@ struct MarkdownTable {
 
     /// Lowers one common limit over all columns until they fit, so narrow columns keep their width.
     private static func shrink(_ natural: [Int], floors: [Int], available: Int) -> [Int]? {
-        guard floors.reduce(0, +) <= available else { return nil }
+        // A column is never narrower than one cell, so that is what has to fit.
+        guard floors.reduce(0, { $0 + max($1, 1) }) <= available else { return nil }
         func columns(_ limit: Int) -> [Int] { zip(natural, floors).map { min($0, max($1, limit)) } }
         var low = 1
         var high = available

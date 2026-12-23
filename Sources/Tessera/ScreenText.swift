@@ -15,7 +15,7 @@ public enum ScreenText {
     public static func wrap(_ text: String, width: Int) -> [String] {
         guard width > 0 else { return [] }
         var rows: [String] = []
-        for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for paragraph in lines(of: text) {
             let firstRow = rows.count
             var row = ""
             for word in paragraph.split(separator: " ") {
@@ -48,6 +48,11 @@ public enum ScreenText {
             }
         }
         return rows
+    }
+
+    /// The lines of `text`. A CR LF pair is one `Character`, so splitting at `\n` alone would miss it.
+    static func lines(of text: String) -> [Substring] {
+        text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
     }
 
     /// The width of `text` in terminal columns.
@@ -124,13 +129,15 @@ public enum ScreenText {
                 columns = 0
                 return
             }
-            if TextSafety.isMark(first) {
+            // What is drawn may start after the first scalar, such as a skin tone behind a hidden character.
+            let base = text.unicodeScalars.first ?? first
+            if TextSafety.isMark(base) {
                 // A mark with no letter to sit on.
                 source = source ?? original
                 text = "\u{25CC}" + text
                 return
             }
-            columns = Self.columns(of: text.unicodeScalars, first: first)
+            columns = Self.columns(of: text.unicodeScalars, first: base)
         }
 
         /// The base decides, unless a selector, a skin tone or a joiner makes a text symbol an emoji. Unicode (UAX #11) asks

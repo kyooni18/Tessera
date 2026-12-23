@@ -126,7 +126,7 @@ public enum Markdown {
     /// The lines of `content`. Models write HTML line breaks into their replies: a `<br>` reads as the line break it is, not
     /// as the raw tag. In a table it breaks the line inside its cell, so the table keeps it.
     private static func sourceLines(_ content: String) -> [String] {
-        let raw = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        let raw = ScreenText.lines(of: content).map(String.init)
         guard content.range(of: "<br", options: .caseInsensitive) != nil else { return raw }
         var lines: [String] = []
         var index = 0
@@ -505,6 +505,8 @@ public enum Markdown {
                         }
                         if used + cells > width {
                             append("…")
+                            used += 1
+                            hasContent = true
                             break
                         }
                     }

@@ -81,7 +81,9 @@ package enum TextSafety {
         let scalar = scalars[index]
         if isJamoFiller(scalar) { return true }
         guard index > 0 else { return false }
-        let base = scalars[0], previous = scalars[index - 1]
+        // A mark with no letter is drawn on a dotted circle. It is still the mark's script that decides.
+        let base = scalars[0].value == 0x25CC ? scalars[1] : scalars[0]
+        let previous = scalars[index - 1]
         switch scalar.value {
         case 0x200D where index + 1 < scalars.count && isEmoji(scalars[index + 1]):
             return isEmoji(previous) || previous.value == 0xFE0F || previous.properties.isEmojiModifier

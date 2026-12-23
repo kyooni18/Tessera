@@ -68,7 +68,10 @@ public struct ScreenCanvas: Equatable, Sendable {
     /// row or draw nothing show as U+FFFD, and a tab as blanks; copying a selection gives the original text.
     public mutating func write(_ text: String, row: Int, column: Int, style: ScreenLine.Style = .plain, maxWidth: Int? = nil) {
         guard row >= 0, row < height, column < width else { return }
-        let limit = min(width, maxWidth.map { column + $0 } ?? width)
+        let limit = maxWidth.map { maxWidth in
+            let (end, overflow) = column.addingReportingOverflow(maxWidth)
+            return overflow ? (maxWidth > 0 ? width : 0) : min(width, end)
+        } ?? width
         var col = max(0, column)
         for character in text {
             if let size = ScreenText.simpleColumns(of: character) {

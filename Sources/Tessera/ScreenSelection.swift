@@ -35,7 +35,7 @@ public struct ScreenSelection: Equatable, Sendable {
         let first = row == start.row ? start.column : 0
         let last = row == end.row ? end.column : width - 1
         let lower = max(0, min(first, width))
-        let upper = max(lower, min(last + 1, width))
+        let upper = max(lower, last < width ? last + 1 : width)
         return lower < upper ? lower..<upper : nil
     }
 
@@ -53,7 +53,9 @@ public struct ScreenSelection: Equatable, Sendable {
     /// may lie partly or wholly outside.
     private func rows(in canvas: ScreenCanvas) -> Range<Int> {
         let (start, end) = ordered
-        return (start.row..<(end.row + 1)).clamped(to: 0..<canvas.height)
+        let last = min(end.row, canvas.height - 1)
+        let first = min(max(start.row, 0), canvas.height)
+        return first..<max(first, last + 1)
     }
 
     /// The selected text of `canvas`, as it was written and not as substitutes show it: each row's cells, without the spaces that end it, joined by line breaks.
@@ -64,7 +66,9 @@ public struct ScreenSelection: Equatable, Sendable {
             guard let range = columns(row: row, in: canvas) else { lines.append(""); continue }
             var line = ""
             for column in range { line += canvas[row, column].source ?? canvas[row, column].text }
-            lines.append(String(line.reversed().drop(while: { $0 == " " || $0 == "\u{00A0}" }).reversed()))
+            // Scalar by scalar: a prefix mark such as U+0600 makes one `Character` of itself and the blank after it.
+            while line.unicodeScalars.last == " " || line.unicodeScalars.last == "\u{00A0}" { line.unicodeScalars.removeLast() }
+            lines.append(line)
         }
         return lines.joined(separator: "\n")
     }

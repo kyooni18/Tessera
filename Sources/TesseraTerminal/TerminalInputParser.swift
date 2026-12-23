@@ -12,7 +12,8 @@ public struct TerminalInputParser: Sendable {
     public init() {}
 
     /// Whether bytes are held for a sequence that has not ended. The reader calls `flush()` when none follow soon.
-    public var hasPending: Bool { !buffer.isEmpty }
+    /// Bytes held inside a paste do not count: only the rest of its end marker settles them, however long that takes.
+    public var hasPending: Bool { !buffer.isEmpty && paste == nil }
 
     private static let esc: UInt8 = 0x1B
     private static let pasteEnd: [UInt8] = Array("\u{1B}[201~".utf8)
@@ -50,10 +51,6 @@ public struct TerminalInputParser: Sendable {
                 let keep = Self.partialSuffix(of: buffer[index...], matching: Self.pasteEnd)
                 paste?.append(contentsOf: buffer[index..<(buffer.count - keep)])
                 index = buffer.count - keep
-                if final && keep > 0 {
-                    paste?.append(contentsOf: buffer[index...])
-                    index = buffer.count
-                }
                 break
             }
             switch step(at: index, final: final) {
@@ -98,6 +95,9 @@ public struct TerminalInputParser: Sendable {
     private func text(at index: Int, final: Bool, modifiers: KeyModifiers) -> Step {
         let lead = buffer[index]
         let length = lead < 0x80 ? 1 : lead >> 5 == 0b110 ? 2 : lead >> 4 == 0b1110 ? 3 : lead >> 3 == 0b11110 ? 4 : 1
+        // A byte that cannot continue the character ends it: drop the lead and read that byte on its own.
+        let present = buffer[(index + 1)..<min(index + length, buffer.count)]
+        guard present.allSatisfy({ $0 & 0xC0 == 0x80 }) else { return .event(nil, 1) }
         guard index + length <= buffer.count else {
             return final ? .event(nil, buffer.count - index) : .incomplete
         }
@@ -121,6 +121,10 @@ public struct TerminalInputParser: Sendable {
         case UInt8(ascii: "O"):
             guard index + 2 < buffer.count else {
                 return final ? .event(.key(KeyEvent(.char("O"), [.alt, .shift])), 2) : .incomplete
+            }
+            // No SS3 key ends outside this range, so it was Alt+O and something else follows.
+            guard (0x40...0x7E).contains(buffer[index + 2]) else {
+                return .event(.key(KeyEvent(.char("O"), [.alt, .shift])), 2)
             }
             return .event(Self.ss3(buffer[index + 2]).map { .key($0) }, 3)
         case UInt8(ascii: "]"):

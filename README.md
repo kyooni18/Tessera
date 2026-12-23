@@ -44,3 +44,14 @@ Regenerate both with:
 ```sh
 swift run TesseraSample docs
 ```
+
+## Fuzz tests
+
+`swift test` runs a few thousand seeded random inputs through the input parser, wrapping, Markdown tables, drawing and
+selection. A failure prints its seed and a shrunk input. For a longer run, give each fuzz test a number of seconds, and
+repeat one with its seed:
+
+```sh
+TESSERA_FUZZ_SECONDS=120 swift test --filter Fuzz
+TESSERA_FUZZ_SEED=15617 swift test --filter Fuzz
+```
