@@ -10,6 +10,14 @@ import Testing
         #expect(ScreenText.wrap("안녕 하세요", width: 4) == ["안녕", "하세", "요"])
     }
 
+    @Test func emojiPresentationCountsTwoColumns() {
+        #expect(ScreenText.columns(of: Character("🚀")) == 2)
+        #expect(ScreenText.columns(of: Character("✅")) == 2)
+        #expect(ScreenText.columns(of: Character("✓")) == 1)
+        #expect(ScreenText.columns(of: Character("©")) == 1)
+        #expect(ScreenText.fit("🚀xy", 3) == "🚀…")
+    }
+
     @Test func writingOverEitherHalfClearsTheOtherHalf() {
         var canvas = ScreenCanvas(width: 3, height: 1)
         canvas.write("안!", row: 0, column: 0, style: .init(on: .surface))

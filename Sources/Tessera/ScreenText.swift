@@ -1,5 +1,4 @@
-/// Fits text to screen rows. Widths count terminal columns: a Hangul syllable, CJK ideograph or other East Asian wide
-/// character takes two columns, and a combining mark takes none.
+/// Fits text to screen rows, counting East Asian wide characters and default emoji presentation as two columns.
 public enum ScreenText {
     /// `text` clipped to `width` columns. A clipped text ends with an ellipsis.
     public static func fit(_ text: String, _ width: Int) -> String {
@@ -50,13 +49,15 @@ public enum ScreenText {
         text.reduce(0) { $0 + columns(of: $1) }
     }
 
-    /// The width of one character in terminal columns: two for an East Asian wide character, none for a combining or
-    /// format mark, and one otherwise.
+    /// The width of one character in terminal columns. East Asian wide characters and default emoji presentation take
+    /// two columns, while combining and format marks take none.
     public static func columns(of character: Character) -> Int {
         guard let first = character.unicodeScalars.first else { return 0 }
         switch first.properties.generalCategory {
         case .nonspacingMark, .enclosingMark, .format: return 0
-        default: return wideRanges.contains { $0.contains(first.value) } ? 2 : 1
+        default:
+            if first.properties.isEmojiPresentation { return 2 }
+            return wideRanges.contains { $0.contains(first.value) } ? 2 : 1
         }
     }
 
