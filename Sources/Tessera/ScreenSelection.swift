@@ -39,6 +39,16 @@ public struct ScreenSelection: Equatable, Sendable {
         return lower < upper ? lower..<upper : nil
     }
 
+    /// Expand a clipped selection to include both cells of any wide character it touches.
+    private func columns(row: Int, in canvas: ScreenCanvas) -> Range<Int>? {
+        guard let range = columns(row: row, width: canvas.width) else { return nil }
+        var lower = range.lowerBound
+        var upper = range.upperBound
+        if lower > 0, canvas[row, lower].text.isEmpty { lower -= 1 }
+        if upper < canvas.width, canvas[row, upper].text.isEmpty { upper += 1 }
+        return lower..<upper
+    }
+
     /// The selected rows that `canvas` has. A selection outlives the frame it was made on, so after the terminal shrinks it
     /// may lie partly or wholly outside.
     private func rows(in canvas: ScreenCanvas) -> Range<Int> {
@@ -51,7 +61,7 @@ public struct ScreenSelection: Equatable, Sendable {
         guard !isEmpty else { return "" }
         var lines: [String] = []
         for row in rows(in: canvas) {
-            guard let range = columns(row: row, width: canvas.width) else { lines.append(""); continue }
+            guard let range = columns(row: row, in: canvas) else { lines.append(""); continue }
             var line = ""
             for column in range { line += canvas[row, column].text }
             lines.append(String(line.reversed().drop(while: { $0 == " " || $0 == "\u{00A0}" }).reversed()))
@@ -63,7 +73,7 @@ public struct ScreenSelection: Equatable, Sendable {
     public func highlight(_ canvas: inout ScreenCanvas) {
         guard !isEmpty else { return }
         for row in rows(in: canvas) {
-            guard let range = columns(row: row, width: canvas.width) else { continue }
+            guard let range = columns(row: row, in: canvas) else { continue }
             canvas.restyle(row: row, columns: range) { style in
                 style.background = .selected
                 style.isHighlighted = true
