@@ -118,3 +118,11 @@ public struct Theme: Equatable, Sendable {
         return frame
     }
 }
+
+extension SVGRenderer {
+    /// A renderer whose default colours are the theme's text and background, with the cursor in its accent colour.
+    public init(theme: Theme, title: String? = nil) {
+        self.init(foreground: theme.rgb(ScreenLine.Style.Foreground.text), background: theme.rgb(ScreenLine.Style.Background.background),
+                  cursorColor: theme.rgb(ScreenLine.Style.Foreground.accent), title: title)
+    }
+}

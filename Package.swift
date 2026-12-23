@@ -13,6 +13,8 @@ let package = Package(
     targets: [
         .target(name: "TesseraTerminal"),
         .target(name: "Tessera", dependencies: ["TesseraTerminal"]),
+        // Draws the README's sample screens. It is not a product, so packages that use Tessera never build it.
+        .executableTarget(name: "TesseraSample", dependencies: ["Tessera", "TesseraTerminal"]),
         .testTarget(name: "TesseraTerminalTests", dependencies: ["TesseraTerminal"]),
         .testTarget(name: "TesseraTests", dependencies: ["Tessera"]),
     ]

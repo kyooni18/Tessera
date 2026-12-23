@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="828" height="360" viewBox="0 0 828 360">
+<title>Tessera sample screen</title>
+<rect width="828" height="360" fill="#101010"/>
+<g shape-rendering="crispEdges">
+<rect x="9" y="72" width="252" height="18" fill="#1f2f45"/>
+<rect x="432" y="126" width="63" height="18" fill="#0b0b0b"/>
+<rect x="288" y="162" width="387" height="126" fill="#0b0b0b"/>
+<rect x="0" y="342" width="828" height="18" fill="#171717"/>
+</g>
+<g font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, 'DejaVu Sans Mono', monospace" font-size="15" fill="#f2f2f2">
+<path d="M9 9.5Q4.5 9.5 4.5 14V18M9 9.5H18" fill="none" stroke="#3d3d3d"/>
+<text x="27 36 45 54 63" y="14" fill="#529cff" font-weight="bold">Tasks</text>
+<path d="M81 9.5H261M261 9.5Q265.5 9.5 265.5 14V18M279 9.5Q274.5 9.5 274.5 14V18M279 9.5H288" fill="none" stroke="#3d3d3d"/>
+<text x="297 306 315 324 333" y="14" fill="#529cff" font-weight="bold">Notes</text>
+<path d="M351 9.5H819M819 9.5Q823.5 9.5 823.5 14V18" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 18V36" fill="none" stroke="#3d3d3d"/>
+<path d="M265.5 18V36M274.5 18V36" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 18V36" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 36V54" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="50" fill="#6cd28c">✓</text>
+<text x="36 45 54 63 72" y="50">Parse</text><text x="90 99 108 117 126" y="50">input</text>
+<path d="M265.5 36V54M274.5 36V54" fill="none" stroke="#3d3d3d"/>
+<text x="288" y="50" fill="#529cff">◇</text>
+<text x="306 315 324 333 342 351 360" y="50" fill="#82b6fb" font-weight="bold">Release</text><text x="378 387 396 405 414" y="50" fill="#82b6fb" font-weight="bold">notes</text>
+<path d="M823.5 36V54" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 54V72" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="68" fill="#6cd28c">✓</text>
+<text x="36 45 54 63" y="68">Diff</text><text x="81 90 99 108 117 126" y="68">frames</text>
+<path d="M265.5 54V72M274.5 54V72" fill="none" stroke="#3d3d3d"/>
+<text x="288 297 306 315" y="68">Wide</text><text x="333 342 351 360" y="68">text</text><text x="378 387 396 405 414" y="68">stays</text><text x="432 441" y="68">on</text><text x="459 468 477" y="68">the</text><text x="495 504 513 522 531" y="68">grid:</text>
+<text x="558" y="68" text-anchor="middle" font-weight="bold">한</text><text x="576" y="68" text-anchor="middle" font-weight="bold">글</text><text x="594" y="68" text-anchor="middle" font-weight="bold">과</text><text x="621" y="68" text-anchor="middle" font-weight="bold">이</text><text x="639" y="68" text-anchor="middle" font-weight="bold">모</text><text x="657" y="68" text-anchor="middle" font-weight="bold">지</text>
+<text x="684" y="68" text-anchor="middle">🚀</text><text x="702 711 720 729" y="68">take</text>
+<text x="747 756 765 774 783 792 801" y="68" font-style="italic">exactly</text>
+<path d="M823.5 54V72" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 72V90" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="86" fill="#fac452">●</text>
+<text x="45" y="86" text-anchor="middle" font-weight="bold">한</text><text x="63" y="86" text-anchor="middle" font-weight="bold">국</text><text x="81" y="86" text-anchor="middle" font-weight="bold">어</text><text x="108" y="86" text-anchor="middle" font-weight="bold">줄</text><text x="126" y="86" text-anchor="middle" font-weight="bold">바</text><text x="144" y="86" text-anchor="middle" font-weight="bold">꿈</text><text x="171" y="86" text-anchor="middle" font-weight="bold">확</text><text x="189" y="86" text-anchor="middle" font-weight="bold">인</text>
+<path d="M265.5 72V90M274.5 72V90" fill="none" stroke="#3d3d3d"/>
+<text x="288 297 306" y="86">two</text><text x="324 333 342 351 360 369" y="86">cells.</text><text x="387 396 405" y="86">See</text>
+<a href="https://example.com"><rect x="423" y="72" width="72" height="18" fill="none" pointer-events="all"/><text x="423 432 441" y="86" fill="#56b6c2">the</text><text x="459 468 477 486" y="86" fill="#56b6c2">docs</text><path d="M423 88.5H495" fill="none" stroke="#56b6c2"/></a>
+<text x="504 513 522 531 540 549 558 567 576 585 594 603 612 621 630 639 648 657 666 675 684" y="86" fill="#a3a3a3">(https://example.com)</text>
+<text x="693" y="86">.</text>
+<path d="M823.5 72V90" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 90V108" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="104" fill="#fac452">●</text>
+<text x="36 45 54 63" y="104">Ship</text><text x="81 90" y="104">it</text><text x="117" y="104" text-anchor="middle">🚀</text>
+<path d="M265.5 90V108M274.5 90V108" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 90V108" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 108V126" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="122" fill="#a3a3a3">○</text>
+<text x="36 45 54 63" y="122">Read</text><text x="81 90 99" y="122">the</text><text x="117 126 135 144" y="122">logs</text>
+<path d="M265.5 108V126M274.5 108V126" fill="none" stroke="#3d3d3d"/>
+<text x="288" y="122" fill="#6cd28c">☑</text>
+<text x="306 315 324 333 342 351" y="122" fill="#a3a3a3">Boxes,</text><text x="369 378 387 396" y="122" fill="#a3a3a3">bars</text><text x="414 423 432" y="122" fill="#a3a3a3">and</text><text x="450 459 468 477 486" y="122" fill="#a3a3a3">lists</text><path d="M306 117.5H495" fill="none" stroke="#a3a3a3"/>
+<path d="M823.5 108V126" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 126V144" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="140" fill="#a3a3a3">○</text>
+<text x="36 45 54 63 72" y="140">Theme</text><text x="90 99 108" y="140">the</text><text x="126 135 144 153 162 171" y="140">editor</text>
+<path d="M265.5 126V144M274.5 126V144" fill="none" stroke="#3d3d3d"/>
+<text x="288" y="140" fill="#529cff">☐</text>
+<text x="306 315 324 333 342" y="140">Guess</text><path d="M306 135.5H351" fill="none" stroke="#f2f2f2"/>
+<text x="360 369 378 387" y="140">look</text><text x="405 414" y="140">at</text>
+<text x="432 441 450 459 468 477 486" y="140" fill="#82b6fb">layouts</text>
+<path d="M823.5 126V144" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 144V162" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="158" fill="#a3a3a3">○</text>
+<text x="45" y="158" text-anchor="middle">日</text><text x="63" y="158" text-anchor="middle">本</text><text x="81" y="158" text-anchor="middle">語</text><text x="99" y="158" text-anchor="middle">テ</text><text x="117" y="158" text-anchor="middle">キ</text><text x="135" y="158" text-anchor="middle">ス</text><text x="153" y="158" text-anchor="middle">ト</text>
+<path d="M265.5 144V162M274.5 144V162" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 144V162" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 162V180" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="176" fill="#a3a3a3">○</text>
+<text x="36 45 54 63 72" y="176">Write</text><text x="90 99 108" y="176">the</text><text x="126 135 144 153 162 171" y="176">README</text>
+<path d="M265.5 162V180M274.5 162V180" fill="none" stroke="#3d3d3d"/>
+<text x="306 315 324 333 342" y="176" fill="#a3a3a3" font-style="italic">swift</text>
+<path d="M823.5 162V180" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 180V198" fill="none" stroke="#3d3d3d"/>
+<text x="18" y="194" fill="#a3a3a3">○</text>
+<text x="36 45 54" y="194">Tag</text><text x="72" y="194">a</text><text x="90 99 108 117 126 135 144" y="194">release</text>
+<path d="M265.5 180V198M274.5 180V198" fill="none" stroke="#3d3d3d"/>
+<text x="306 315" y="194" fill="#707880">//</text><text x="333 342 351 360 369" y="194" fill="#707880">Paint</text><text x="387 396 405 414" y="194" fill="#707880">with</text><text x="432 441 450 459 468 477" y="194" fill="#707880">roles,</text><text x="495 504 513" y="194" fill="#707880">not</text><text x="531 540 549 558 567 576 585 594" y="194" fill="#707880">colours.</text>
+<path d="M823.5 180V198" fill="none" stroke="#3d3d3d"/>
+<path d="M9 207.5Q4.5 207.5 4.5 203V198M9 207.5H261M261 207.5Q265.5 207.5 265.5 203V198M274.5 198V216" fill="none" stroke="#3d3d3d"/>
+<text x="306 315 324 333" y="212" fill="#c678dd">func</text>
+<text x="351 360 369 378 387" y="212" fill="#61afef">greet</text>
+<text x="396" y="212" fill="#bababa">(</text>
+<text x="405" y="212">_</text><text x="423 432 441 450" y="212">name</text>
+<text x="459" y="212" fill="#bababa">:</text>
+<text x="477 486 495 504 513 522" y="212" fill="#e5c07b">String</text>
+<text x="531" y="212" fill="#bababa">)</text>
+<text x="549 558" y="212" fill="#bababa">-&gt;</text>
+<text x="576 585 594 603 612 621" y="212" fill="#e5c07b">String</text>
+<text x="639" y="212" fill="#bababa">{</text>
+<path d="M823.5 198V216" fill="none" stroke="#3d3d3d"/>
+<path d="M9 225.5Q4.5 225.5 4.5 230V234M9 225.5H18" fill="none" stroke="#3d3d3d"/>
+<text x="27 36 45 54 63" y="230" fill="#529cff" font-weight="bold">Usage</text>
+<path d="M81 225.5H261M261 225.5Q265.5 225.5 265.5 230V234M274.5 216V234" fill="none" stroke="#3d3d3d"/>
+<text x="342 351 360" y="230" fill="#c678dd">let</text>
+<text x="378 387 396 405 414" y="230">count</text>
+<text x="432" y="230" fill="#bababa">=</text>
+<text x="450 459" y="230" fill="#d19a66">42</text>
+<path d="M823.5 216V234" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 234V252" fill="none" stroke="#3d3d3d"/>
+<text x="18 27 36" y="248" fill="#a3a3a3">CPU</text>
+<path d="M90 252h36v-18h-36zM126 234h6.75v18h-6.75z" fill="#6cd28c"/>
+<path d="M135 252h72v-2.25h-72z" fill="#272727"/>
+<text x="225 234 243" y="248">37%</text>
+<path d="M265.5 234V252M274.5 234V252" fill="none" stroke="#3d3d3d"/>
+<text x="342 351 360 369 378 387" y="248" fill="#c678dd">return</text>
+<text x="405" y="248" fill="#98c379">&quot;</text><text x="423" y="248" text-anchor="middle" fill="#98c379">안</text><text x="441" y="248" text-anchor="middle" fill="#98c379">녕</text><text x="450" y="248" fill="#98c379">,</text><text x="468 477 486 495 504 513 522 531" y="248" fill="#98c379">\(name)!</text><text x="558" y="248" text-anchor="middle" fill="#98c379">✅</text><text x="576 585 594 603 612 621 630 639 648" y="248" fill="#98c379">\(count)&quot;</text>
+<path d="M823.5 234V252" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 252V270" fill="none" stroke="#3d3d3d"/>
+<path d="M265.5 252V270M274.5 252V270" fill="none" stroke="#3d3d3d"/>
+<text x="306" y="266" fill="#bababa">}</text>
+<path d="M823.5 252V270" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 270V288" fill="none" stroke="#3d3d3d"/>
+<text x="18 27 36 45 54 63" y="284" fill="#a3a3a3">Memory</text>
+<path d="M90 288h72v-18h-72zM162 270h7.875v18h-7.875z" fill="#fac452"/>
+<path d="M171 288h36v-2.25h-36z" fill="#272727"/>
+<text x="225 234 243" y="284">68%</text>
+<path d="M265.5 270V288M274.5 270V288" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 270V288" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 288V306" fill="none" stroke="#3d3d3d"/>
+<path d="M265.5 288V306M274.5 288V306" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 288V306" fill="none" stroke="#3d3d3d"/>
+<path d="M4.5 306V324" fill="none" stroke="#3d3d3d"/>
+<text x="18 27 36 45" y="320" fill="#a3a3a3">Disk</text>
+<path d="M90 324h108v-18h-108zM198 306h1.125v18h-1.125z" fill="#ff6666"/>
+<text x="225 234 243" y="320">93%</text>
+<path d="M265.5 306V324M274.5 306V324" fill="none" stroke="#3d3d3d"/>
+<path d="M823.5 306V324" fill="none" stroke="#3d3d3d"/>
+<path d="M9 333.5Q4.5 333.5 4.5 329V324M9 333.5H261M261 333.5Q265.5 333.5 265.5 329V324M279 333.5Q274.5 333.5 274.5 329V324M279 333.5H819M819 333.5Q823.5 333.5 823.5 329V324" fill="none" stroke="#3d3d3d"/>
+<text x="9" y="356" fill="#529cff" font-weight="bold">❯</text>
+<text x="36" y="356" text-anchor="middle">다</text><text x="54" y="356" text-anchor="middle">음</text><text x="81" y="356" text-anchor="middle">작</text><text x="99" y="356" text-anchor="middle">업</text>
+<text x="612" y="356" fill="#a3a3a3">↑</text><text x="621" y="356" fill="#a3a3a3">↓</text><text x="639 648 657 666" y="356" fill="#a3a3a3">move</text><text x="693" y="356" fill="#a3a3a3">⏎</text><text x="711 720 729 738" y="356" fill="#a3a3a3">open</text><text x="765" y="356" fill="#a3a3a3">q</text><text x="783 792 801 810" y="356" fill="#a3a3a3">quit</text>
+</g>
+<rect x="108" y="342" width="2" height="18" fill="#529cff"/>
+</svg>
