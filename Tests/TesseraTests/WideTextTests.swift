@@ -18,6 +18,10 @@ import Testing
         #expect(ScreenText.fit("🚀xy", 3) == "🚀…")
     }
 
+    @Test func wrappingWideCharactersPreservesOnlyExplicitBlankRows() {
+        #expect(ScreenText.wrap("a🚀\n\n안\n", width: 1) == ["a", "🚀", "", "안", ""])
+    }
+
     @Test func writingOverEitherHalfClearsTheOtherHalf() {
         var canvas = ScreenCanvas(width: 3, height: 1)
         canvas.write("안!", row: 0, column: 0, style: .init(on: .surface))

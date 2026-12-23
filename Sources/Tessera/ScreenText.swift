@@ -9,10 +9,12 @@ public enum ScreenText {
 
     /// `text` split into rows of at most `width` columns. A word moves to the next row when it does not fit, and a word
     /// longer than a row is broken across rows. Each newline ends a row, and an empty paragraph keeps a blank row.
+    /// A character wider than `width` occupies a row by itself.
     public static func wrap(_ text: String, width: Int) -> [String] {
         guard width > 0 else { return [] }
         var rows: [String] = []
         for paragraph in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            let firstRow = rows.count
             var row = ""
             for word in paragraph.split(separator: " ") {
                 var rest = Substring(word)
@@ -39,7 +41,9 @@ public enum ScreenText {
                     row = String(rest)
                 }
             }
-            rows.append(row)
+            if !row.isEmpty || rows.count == firstRow {
+                rows.append(row)
+            }
         }
         return rows
     }
