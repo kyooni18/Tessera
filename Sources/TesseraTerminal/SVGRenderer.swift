@@ -56,7 +56,7 @@ public struct SVGRenderer: Sendable {
         let width = frame.columns * Self.cellWidth, height = frame.rows * Self.cellHeight
         var out = "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"\(width)\" height=\"\(height)\" "
         out += "viewBox=\"0 0 \(width) \(height)\">\n"
-        if let title { out += "<title>\(Self.escaped(title))</title>\n" }
+        if let title { out += "<title>\(Self.escaped(TextSafety.line(title)))</title>\n" }
         out += "<rect width=\"\(width)\" height=\"\(height)\" fill=\"\(Self.hex(background))\"/>\n"
 
         let cursor = cursor.flatMap { Self.placed($0, in: frame) }
@@ -116,9 +116,9 @@ public struct SVGRenderer: Sendable {
                 front = back
                 back = cursorColor ?? foreground
             }
-            let text = Self.drawable(cell.text)
+            let text = Self.drawable(TextSafety.cell(cell.text))
             let pen = Pen(color: front, attributes: cell.style.attributes.subtracting(.reverse),
-                          link: cell.style.link.flatMap(Self.safeLink))
+                          link: cell.style.link.map(TextSafety.link).flatMap(Self.safeLink))
             glyphs.append(Glyph(column: column, width: width, text: text, pen: pen, background: back))
             column += width
         }

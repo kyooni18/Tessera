@@ -14,6 +14,9 @@ public enum TerminalIntegration {
     public static func notification(title: String, body: String, appID: String = "tessera",
                                     environment: [String: String] = ProcessInfo.processInfo.environment) -> String {
         let title = clean(title), body = clean(body)
+        // kitty allows only these characters in an identifier; others could add fields or end the sequence.
+        let allowed = appID.unicodeScalars.filter { $0.isASCII && ($0.properties.isAlphabetic || ("0"..."9").contains($0) || "-_+.".unicodeScalars.contains($0)) }
+        let appID = allowed.isEmpty ? "tessera" : String(String.UnicodeScalarView(allowed.prefix(200)))
         let program = (environment["TERM_PROGRAM"] ?? "").lowercased()
         let term = (environment["TERM"] ?? "").lowercased()
         let sequence: String
@@ -27,9 +30,18 @@ public enum TerminalIntegration {
         return sequence + "\u{07}"
     }
 
-    /// Text with the control characters taken out, so it cannot end the sequence early, and kept to a sane length.
+    /// Text with the control characters taken out, so it cannot end the sequence early, hidden characters shown as U+FFFD,
+    /// and kept to a sane length.
     static func clean(_ text: String) -> String {
-        String(text.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F && !(0x80...0x9F).contains($0.value) }
-            .prefix(200).map(Character.init))
+        let visible = String(String.UnicodeScalarView(text.unicodeScalars.lazy.filter { !TextSafety.isControl($0) }.prefix(2000)))
+        var out = ""
+        var count = 0
+        // Whole characters, so the cut leaves no joiner or half a flag at the end.
+        for character in TextSafety.line(visible) {
+            count += character.unicodeScalars.count
+            if count > 200 { break }
+            out.append(character)
+        }
+        return out
     }
 }

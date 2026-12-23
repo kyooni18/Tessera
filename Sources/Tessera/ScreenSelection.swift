@@ -56,14 +56,14 @@ public struct ScreenSelection: Equatable, Sendable {
         return (start.row..<(end.row + 1)).clamped(to: 0..<canvas.height)
     }
 
-    /// The selected text of `canvas`: each row's cells, without the spaces that end it, joined by line breaks.
+    /// The selected text of `canvas`, as it was written and not as substitutes show it: each row's cells, without the spaces that end it, joined by line breaks.
     public func text(in canvas: ScreenCanvas) -> String {
         guard !isEmpty else { return "" }
         var lines: [String] = []
         for row in rows(in: canvas) {
             guard let range = columns(row: row, in: canvas) else { lines.append(""); continue }
             var line = ""
-            for column in range { line += canvas[row, column].text }
+            for column in range { line += canvas[row, column].source ?? canvas[row, column].text }
             lines.append(String(line.reversed().drop(while: { $0 == " " || $0 == "\u{00A0}" }).reversed()))
         }
         return lines.joined(separator: "\n")

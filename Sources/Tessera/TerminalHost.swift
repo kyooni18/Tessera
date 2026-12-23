@@ -37,7 +37,7 @@ public final class TerminalHost: @unchecked Sendable {
             self?.queue.async { self?.receive(event) }
         }
         self.session = session
-        if let title { session.write("\u{1B}]2;\(title)\u{7}") }
+        if let title { session.write(TerminalIntegration.title(title)) }
         queue.async { self.draw() }
         finished.wait()
         session.stop()

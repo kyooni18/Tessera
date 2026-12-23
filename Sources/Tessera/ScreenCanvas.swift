@@ -1,4 +1,5 @@
 import Foundation
+import TesseraTerminal
 
 /// A grid of terminal cells that a screen paints before a terminal draws it. Text goes in at a column and is clipped to its
 /// width, so a column layout can place panels side by side. A wide character takes two cells: the second is empty, so a
@@ -8,6 +9,9 @@ public struct ScreenCanvas: Equatable, Sendable {
         /// The character in this cell, or empty for the right half of a wide character.
         public var text: String
         public var style: ScreenLine.Style
+        /// The original text, when the cell shows something else: a substitute for a hidden character, or a tab's blanks.
+        /// Copying gives this back. It is empty in the cells of a tab after its first.
+        var source: String?
     }
 
     /// One drawn run: the text, the column it starts at, and its style.
@@ -43,33 +47,59 @@ public struct ScreenCanvas: Equatable, Sendable {
         let end = columns.upperBound
         if start > 0, rows[row][start].text.isEmpty {
             rows[row][start - 1].text = " "
+            rows[row][start - 1].source = nil
         }
         if end < width, rows[row][end].text.isEmpty {
             rows[row][end].text = " "
         }
+        clearSplitTab(row: row, from: end)
     }
 
-    /// Writes `text` at `row`, `column`, clipped to `maxWidth` columns and to the canvas. A zero-width character joins the
-    /// cell before it.
+    /// Makes the rest of a tab whose start is gone ordinary blanks.
+    private mutating func clearSplitTab(row: Int, from column: Int) {
+        var column = column
+        while column < width, rows[row][column].source?.isEmpty == true {
+            rows[row][column].source = nil
+            column += 1
+        }
+    }
+
+    /// Writes `text` at `row`, `column`, clipped to `maxWidth` columns and to the canvas. Characters that would reorder the
+    /// row or draw nothing show as U+FFFD, and a tab as blanks; copying a selection gives the original text.
     public mutating func write(_ text: String, row: Int, column: Int, style: ScreenLine.Style = .plain, maxWidth: Int? = nil) {
         guard row >= 0, row < height, column < width else { return }
         let limit = min(width, maxWidth.map { column + $0 } ?? width)
         var col = max(0, column)
-        var previous: Int?
         for character in text {
-            let size = ScreenText.columns(of: character)
-            if size == 0 {
-                if let previous { rows[row][previous].text += String(character) }
+            if let size = ScreenText.simpleColumns(of: character) {
+                if col + size > limit { break }
+                put(String(character), columns: size, row: row, column: col, style: style)
+                col += size
                 continue
             }
-            if col + size > limit { break }
-            clearSplitCharacters(row: row, columns: col..<(col + size))
-            rows[row][col] = Cell(text: String(character), style: resolved(style, row: row, column: col))
-            if size == 2 {
-                rows[row][col + 1] = Cell(text: "", style: resolved(style, row: row, column: col + 1))
+            let glyph = ScreenText.Glyph(character)
+            if col + glyph.columns + (glyph.hidden == nil ? 0 : 1) > limit { break }
+            if character == "\t" {
+                for offset in 0..<glyph.columns {
+                    put(" ", columns: 1, row: row, column: col + offset, style: style, source: offset == 0 ? "\t" : "")
+                }
+            } else if glyph.columns > 0 {
+                put(glyph.text, columns: glyph.columns, row: row, column: col, style: style, source: glyph.source)
             }
-            previous = col
-            col += size
+            col += glyph.columns
+            if let hidden = glyph.hidden {
+                put(TextSafety.substitute, columns: 1, row: row, column: col, style: style, source: hidden)
+                col += 1
+            }
+        }
+    }
+
+    /// Puts one character in its cell, or in two when it is wide.
+    private mutating func put(_ text: String, columns: Int, row: Int, column: Int, style: ScreenLine.Style, source: String? = nil) {
+        clearSplitCharacters(row: row, columns: column..<(column + columns))
+        rows[row][column] = Cell(text: text, style: resolved(style, row: row, column: column), source: source)
+        if columns == 2 {
+            rows[row][column + 1] = Cell(text: "", style: resolved(style, row: row, column: column + 1))
         }
     }
 
@@ -109,6 +139,8 @@ public struct ScreenCanvas: Equatable, Sendable {
             for offset in start..<stop {
                 rows[row][column + offset] = other.rows[row][offset]
             }
+            // A tab cut by the left edge of the copy.
+            clearSplitTab(row: row, from: column + start)
         }
     }
 

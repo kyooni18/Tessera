@@ -1,3 +1,5 @@
+import TesseraTerminal
+
 /// Fits text to screen rows, counting East Asian wide characters and default emoji presentation as two columns.
 public enum ScreenText {
     /// `text` clipped to `width` columns. A clipped text ends with an ellipsis.
@@ -53,15 +55,93 @@ public enum ScreenText {
         text.reduce(0) { $0 + columns(of: $1) }
     }
 
-    /// The width of one character in terminal columns. East Asian wide characters and default emoji presentation take
-    /// two columns, while combining and format marks take none.
+    /// The columns a tab takes. A cell grid has no tab stops, so every tab is the same blank, as in a Markdown code block.
+    static let tabColumns = 4
+
+    /// The width of one character in terminal columns, as `ScreenCanvas` draws it. East Asian wide characters and emoji take
+    /// two, including a text symbol that a variation selector turns into an emoji. A character with hidden parts, such as
+    /// bidirectional controls or zero-width spaces, takes one more for the substitute that shows them. A tab takes four.
     public static func columns(of character: Character) -> Int {
-        guard let first = character.unicodeScalars.first else { return 0 }
-        switch first.properties.generalCategory {
-        case .nonspacingMark, .enclosingMark, .format: return 0
+        if let simple = simpleColumns(of: character) { return simple }
+        let glyph = Glyph(character)
+        return glyph.columns + (glyph.hidden == nil ? 0 : 1)
+    }
+
+    /// The width of a character that is drawn as it is, or `nil` when it needs a `Glyph`.
+    static func simpleColumns(of character: Character) -> Int? {
+        let utf8 = character.utf8
+        if utf8.count == 1, let byte = utf8.first { return byte >= 0x20 && byte != 0x7F ? 1 : nil }
+        let scalars = character.unicodeScalars
+        guard let first = scalars.first, scalars.index(after: scalars.startIndex) == scalars.endIndex else { return nil }
+        switch first.value {
+        case 0xAC00...0xD7A3, 0x4E00...0x9FFF: return 2
+        case 0x2500...0x259F: return 1
         default:
-            if first.properties.isEmojiPresentation { return 2 }
-            return wideRanges.contains { $0.contains(first.value) } ? 2 : 1
+            if TextSafety.isControl(first) || TextSafety.isHidden(first) || TextSafety.isMark(first) { return nil }
+            return columns(of: first)
+        }
+    }
+
+    private static func columns(of scalar: Unicode.Scalar) -> Int {
+        if scalar.properties.isEmojiPresentation { return 2 }
+        return wideRanges.contains { $0.contains(scalar.value) } ? 2 : 1
+    }
+
+    /// How one character is drawn, with the original text that copying gives back.
+    struct Glyph {
+        /// What its first cell shows, or empty when all of it is hidden.
+        var text: String
+        var columns: Int
+        /// The original text when the cell shows something else.
+        var source: String?
+        /// The original text that a substitute in the next column stands for.
+        var hidden: String?
+
+        init(_ character: Character) {
+            let original = String(character)
+            text = original
+            columns = 1
+            if character == "\t" {
+                text = " "
+                columns = ScreenText.tabColumns
+                source = original
+                return
+            }
+            guard let first = character.unicodeScalars.first else { return }
+            if TextSafety.isControl(first) {
+                text = TextSafety.substitute
+                source = original
+                return
+            }
+            if let parts = TextSafety.parts(of: character.unicodeScalars) {
+                let scalars = original.unicodeScalars
+                let split = scalars.index(scalars.startIndex, offsetBy: parts.firstStray)
+                hidden = String(scalars[split...])
+                text = parts.drawn
+                source = String(scalars[..<split])
+            }
+            guard !text.isEmpty else {
+                columns = 0
+                return
+            }
+            if TextSafety.isMark(first) {
+                // A mark with no letter to sit on.
+                source = source ?? original
+                text = "\u{25CC}" + text
+                return
+            }
+            columns = Self.columns(of: text.unicodeScalars, first: first)
+        }
+
+        /// The base decides, unless a selector, a skin tone or a joiner makes a text symbol an emoji. Unicode (UAX #11) asks
+        /// for two columns there. Terminals differ, so the renderer places the cell after one.
+        private static func columns(of scalars: String.UnicodeScalarView, first: Unicode.Scalar) -> Int {
+            let base = ScreenText.columns(of: first)
+            guard base == 1, first.properties.isEmoji else { return base }
+            let isEmoji = scalars.dropFirst().contains {
+                $0.value == 0xFE0F || $0.properties.isEmojiModifier || $0.value == 0x200D
+            }
+            return isEmoji ? 2 : 1
         }
     }
 

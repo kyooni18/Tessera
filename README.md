@@ -15,6 +15,15 @@ Screens paint into a `ScreenCanvas` using style roles (`.accent`, `.muted`, …)
   <img alt="A sample Tessera screen: a task list, progress bars, and Markdown with highlighted code" src="docs/sample-light.svg">
 </picture>
 
+## Hidden characters
+
+Text from a model or a file cannot reorder a screen or hide in it. Bidirectional controls, zero-width characters, tags and
+other characters that draw nothing show as `�` in a column of their own, as control characters do. Copying a selection
+gives the original text, and links percent-encode them. Characters that shape their neighbours stay as they are: joiners in
+emoji, Persian and Indic text, variation selectors, flags, jamo and combining marks (up to eight on a letter). A tab is four
+blank columns. Emoji such as ❤️ and 1️⃣ take two columns; the renderer places the cell after one itself, so a terminal that
+measures it differently cannot shift the row.
+
 ## Screens as SVG
 
 `SVGRenderer` draws a `TerminalFrame` as an SVG image, so a screen can be seen without a terminal:

@@ -78,6 +78,8 @@ public struct TextBuffer: Equatable, Sendable {
         checkpoint(.typing)
         characters.insert(character, at: cursor)
         cursor += 1
+        join(at: cursor)
+        join(at: cursor - 1)
     }
 
     /// Inserts `text` at the caret as one undo step.
@@ -87,6 +89,18 @@ public struct TextBuffer: Equatable, Sendable {
         let inserted = Array(text)
         characters.insert(contentsOf: inserted, at: cursor)
         cursor += inserted.count
+        join(at: cursor)
+        join(at: cursor - inserted.count)
+    }
+
+    /// Joins the characters on both sides of `index` when they read as one, such as a letter and a mark typed after it. The
+    /// text is drawn joined, so counting them apart would put the caret in the wrong column.
+    private mutating func join(at index: Int) {
+        guard index > 0, index < characters.count, characters[index].unicodeScalars.first?.isASCII == false else { return }
+        let joined = String(characters[index - 1]) + String(characters[index])
+        guard joined.count == 1, let character = joined.first else { return }
+        characters.replaceSubrange((index - 1)...index, with: [character])
+        if cursor > index { cursor -= 1 }
     }
 
     /// Replaces the whole text, with the caret at its end, as one undo step.
@@ -103,6 +117,7 @@ public struct TextBuffer: Equatable, Sendable {
         let start = max(0, cursor - count)
         characters.removeSubrange(start..<cursor)
         cursor = start
+        join(at: cursor)
     }
 
     /// Removes the character after the caret.
@@ -110,6 +125,7 @@ public struct TextBuffer: Equatable, Sendable {
         guard cursor < characters.count else { return }
         checkpoint(.deleting)
         characters.remove(at: cursor)
+        join(at: cursor)
     }
 
     /// Removes the word before the caret, and the spaces between it and the caret.
@@ -119,6 +135,7 @@ public struct TextBuffer: Equatable, Sendable {
         checkpoint(.other)
         characters.removeSubrange(start..<cursor)
         cursor = start
+        join(at: cursor)
     }
 
     /// Removes the word after the caret.
@@ -127,6 +144,7 @@ public struct TextBuffer: Equatable, Sendable {
         guard end > cursor else { return }
         checkpoint(.other)
         characters.removeSubrange(cursor..<end)
+        join(at: cursor)
     }
 
     /// Removes the text from the caret to the end of its line, or the line break when the caret is already at the end.
@@ -136,6 +154,7 @@ public struct TextBuffer: Equatable, Sendable {
         guard end > cursor else { return }
         checkpoint(.other)
         characters.removeSubrange(cursor..<end)
+        join(at: cursor)
     }
 
     /// Removes the text from the start of the caret's line to the caret, or the line break before it when the caret is
@@ -147,6 +166,7 @@ public struct TextBuffer: Equatable, Sendable {
         checkpoint(.other)
         characters.removeSubrange(start..<cursor)
         cursor = start
+        join(at: cursor)
     }
 
     // MARK: Motion

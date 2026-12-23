@@ -41,9 +41,17 @@ public struct TerminalRenderer: Sendable {
                     out += transition(from: style, to: cell.style)
                     style = cell.style
                 }
-                out += Self.printable(cell.text)
                 let wide = column + 1 < frame.columns && frame[row, column + 1].text.isEmpty
-                at = (row, column + (wide ? 2 : 1))
+                if Self.hasDisputedWidth(cell.text) {
+                    // Terminals disagree about the width of emoji sequences. Blank both cells first, so a terminal that
+                    // draws a narrow one leaves nothing behind, and place the next cell without trusting the cursor.
+                    if wide { out += "  \u{1B}[\(row + 1);\(column + 1)H" }
+                    out += Self.printable(TextSafety.cell(cell.text))
+                    at = nil
+                } else {
+                    out += Self.printable(TextSafety.cell(cell.text))
+                    at = (row, column + (wide ? 2 : 1))
+                }
             }
         }
         if let style {
@@ -98,7 +106,7 @@ public struct TerminalRenderer: Sendable {
         out += Self.sgr(new.background.downsampled(to: colorDepth), background: true)
         out += "m"
         if old?.link != new.link {
-            out += "\u{1B}]8;;\(new.link.map(Self.printable) ?? "")\u{1B}\\"
+            out += "\u{1B}]8;;\(new.link.map { Self.printable(TextSafety.link($0)) } ?? "")\u{1B}\\"
         }
         return out
     }
@@ -120,11 +128,17 @@ public struct TerminalRenderer: Sendable {
 
     /// The text with control characters replaced, so text from a model or a file can never drive the terminal.
     static func printable(_ text: String) -> String {
-        guard text.unicodeScalars.contains(where: isControl) else { return text }
-        return String(String.UnicodeScalarView(text.unicodeScalars.map { isControl($0) ? "\u{FFFD}" : $0 }))
+        guard text.unicodeScalars.contains(where: TextSafety.isControl) else { return text }
+        return String(String.UnicodeScalarView(text.unicodeScalars.map { TextSafety.isControl($0) ? "\u{FFFD}" : $0 }))
     }
 
-    private static func isControl(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.value < 0x20 || (0x7F...0x9F).contains(scalar.value)
+    /// Whether the text is several scalars that a terminal may measure one by one or as a whole: emoji with a selector,
+    /// a skin tone or a joiner, flags, keycaps, and conjoining letters. Plain combining marks take no column anywhere.
+    private static func hasDisputedWidth(_ text: String) -> Bool {
+        guard text.utf8.count > 2, text.unicodeScalars.count > 1 else { return false }
+        return text.unicodeScalars.dropFirst().contains { scalar in
+            if scalar.value == 0xFE0E || scalar.value == 0xFE0F || scalar.value == 0x20E3 { return true }
+            return !TextSafety.isMark(scalar) && !TextSafety.isHidden(scalar)
+        }
     }
 }
