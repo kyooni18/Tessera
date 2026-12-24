@@ -113,11 +113,23 @@ public struct TerminalFrame: Hashable, Sendable {
         get { cells[row * columns + column] }
         set { cells[row * columns + column] = newValue }
     }
+
+    /// The frame as a terminal with `depth` colours shows it, for a test or a picture; `TerminalRenderer` does the same as it
+    /// draws. At `.none` only the attributes are left, so make the frame with `Theme.frame(of:monochrome:)`, which marks
+    /// highlighted cells in reverse video.
+    public func downsampled(to depth: ColorDepth) -> TerminalFrame {
+        var frame = self
+        for index in frame.cells.indices {
+            frame.cells[index].style.foreground = cells[index].style.foreground.downsampled(to: depth)
+            frame.cells[index].style.background = cells[index].style.background.downsampled(to: depth)
+        }
+        return frame
+    }
 }
 
 extension TerminalColor {
     /// The colour as it can be drawn at `depth`.
-    func downsampled(to depth: ColorDepth) -> TerminalColor {
+    public func downsampled(to depth: ColorDepth) -> TerminalColor {
         switch (self, depth) {
         case (_, .none): return .default
         case (.default, _), (_, .trueColor): return self

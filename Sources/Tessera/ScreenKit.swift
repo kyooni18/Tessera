@@ -5,7 +5,9 @@ public struct ScreenLine: Equatable, Sendable {
     /// How a run of text is drawn: its colours from the Rust palette, and whether it is bold or a highlighted row. A terminal
     /// without colour draws every style plain, except bold text and highlighted rows, which keep bold and reverse video.
     public struct Style: Hashable, Sendable {
-        /// The text colour.
+        /// The text colour, as a role a `Theme` gives a colour to. `text`, `dim` and `muted` go from strong to quiet: `dim` is
+        /// a little quieter than `text`, and `muted` is quieter than `dim`. A program without highlighted code can give the
+        /// roles below colours with meanings of its own, through `Theme.Base`.
         public enum Foreground: CaseIterable, Sendable {
             case text, muted, dim, accent, accentHot, border, borderDim, warning, success, error, user
             /// Roles for highlighted code and rich text.

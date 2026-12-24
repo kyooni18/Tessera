@@ -15,6 +15,32 @@ Screens paint into a `ScreenCanvas` using style roles (`.accent`, `.muted`, …)
   <img alt="A sample Tessera screen: a task list, progress bars, and Markdown with highlighted code and a table" src="docs/sample-light.svg">
 </picture>
 
+## Running a program
+
+`TerminalHost` owns the terminal, the queue everything runs on, and the draw loop:
+
+```swift
+let host = TerminalHost(title: "Clock", themes: (light: .light, dark: myDark), mouse: false)
+host.tick(every: 0.05) { elapsed in model.advance(elapsed) ? .redraw : .none }
+try host.run(handle: { model.handle($0) }, render: { width, height in model.draw(width, height) })
+```
+
+- **Themes.** When the terminal reports its background, the host changes between its two `themes`, which are `.light` and
+  `.dark` unless you give your own. A `theme` that is neither of the two is left alone.
+- **Clock.** `tick` is for programs that move by themselves. It gives the seconds since the last call, limited so that a
+  sleeping computer or a stopped process does not cause a leap. `stopTicking()` while nothing moves. Without `tick` there is
+  no timer.
+- **Mouse.** `mouse: false` leaves the mouse to the terminal, so text can be selected as usual.
+- **Ending.** `run` returns when the terminal has gone, even when no signal says so, unless `finishesWhenInputCloses` is
+  false. A program with its own `TerminalSession` learns of it through `onInputClosed`.
+- **Suspending.** Ctrl+Z arrives as a key; answer it with `host.suspend()`.
+- **No colour.** `NO_COLOR` in the `environment` draws without colour. For a test or a picture,
+  `theme.frame(of: canvas, monochrome: true).downsampled(to: .none)` is the same frame.
+
+`DotCanvas` draws lines in braille dots, eight to a cell, and lays them over a `ScreenCanvas`.
+
+[What the first outside program asked for](docs/deadstick-notes.md) lists what was changed for it, and what was not.
+
 ## Hidden characters
 
 Text from a model or a file cannot reorder a screen or hide in it. Bidirectional controls, zero-width characters, tags and

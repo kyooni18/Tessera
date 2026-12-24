@@ -17,6 +17,13 @@ import Testing
         #expect(canvas.text(row: 0) == " bc ")
     }
 
+    @Test func readingOutsideTheCanvasGivesABlankCell() {
+        let canvas = ScreenCanvas(width: 2, height: 1, background: .raised)
+        for (row, column) in [(-1, 0), (1, 0), (0, -1), (0, 2)] {
+            #expect(canvas[row, column].text == " ")
+        }
+    }
+
     @Test func barFillsInEighths() {
         var canvas = ScreenCanvas(width: 10, height: 1)
         canvas.drawBar(row: 0, column: 0, width: 4, fraction: 0.5, fill: .plain)

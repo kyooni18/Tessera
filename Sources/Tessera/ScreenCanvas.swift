@@ -169,7 +169,6 @@ public struct ScreenCanvas: Equatable, Sendable {
         return spans
     }
 
-    /// The cell at `row`, `column`. Terminals that diff cells read the canvas through this.
     /// Changes the style of the cells in `columns` of `row`, keeping their text.
     public mutating func restyle(row: Int, columns: Range<Int>, _ change: (inout ScreenLine.Style) -> Void) {
         let lower = max(0, columns.lowerBound), upper = min(width, columns.upperBound)
@@ -179,8 +178,13 @@ public struct ScreenCanvas: Equatable, Sendable {
         }
     }
 
+    /// The cell at `row`, `column`, or a blank one outside the canvas, where writing draws nothing either. Terminals that
+    /// diff cells read the canvas through this.
     public subscript(row: Int, column: Int) -> Cell {
-        rows[row][column]
+        guard row >= 0, row < height, column >= 0, column < width else {
+            return Cell(text: " ", style: ScreenLine.Style(on: .background))
+        }
+        return rows[row][column]
     }
 
     /// The plain text of one row, with wide characters once each. Tests read rows through this.

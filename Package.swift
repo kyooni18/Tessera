@@ -22,6 +22,8 @@ let package = Package(
         // The seeded fuzzer the tests share. It is not a product either.
         .target(name: "FuzzSupport", path: "Tests/FuzzSupport"),
         .testTarget(name: "TesseraTerminalTests", dependencies: ["TesseraTerminal", "FuzzSupport"]),
-        .testTarget(name: "TesseraTests", dependencies: ["Tessera", "FuzzSupport"]),
+        // A program the tests run in a pseudo-terminal. It is not a product either.
+        .executableTarget(name: "HostFixture", dependencies: ["Tessera", "TesseraTerminal"], path: "Tests/HostFixture"),
+        .testTarget(name: "TesseraTests", dependencies: ["Tessera", "FuzzSupport", "HostFixture"]),
     ]
 )

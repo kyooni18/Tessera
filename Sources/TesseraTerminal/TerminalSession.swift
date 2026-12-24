@@ -21,8 +21,9 @@ public final class TerminalSession: @unchecked Sendable {
     }
 
     #if os(Windows)
-    public static func start(environment: [String: String] = ProcessInfo.processInfo.environment,
-                             onEvent: @escaping @Sendable (TerminalEvent) -> Void) throws -> TerminalSession {
+    public static func start(environment: [String: String] = ProcessInfo.processInfo.environment, mouse: Bool = true,
+                             onEvent: @escaping @Sendable (TerminalEvent) -> Void,
+                             onInputClosed: (@Sendable () -> Void)? = nil) throws -> TerminalSession {
         throw StartError.unsupported
     }
 
@@ -33,7 +34,9 @@ public final class TerminalSession: @unchecked Sendable {
     public func stop() {}
     #else
 
+    private let mouse: Bool
     private let onEvent: @Sendable (TerminalEvent) -> Void
+    private let onInputClosed: (@Sendable () -> Void)?
     private let wake: (read: Int32, write: Int32)
     private var winch: DispatchSourceSignal?
     private var reader: Thread?
@@ -41,19 +44,22 @@ public final class TerminalSession: @unchecked Sendable {
     private var stopped = false
 
     /// The bytes that put the terminal into the TUI's modes, and the bytes that take it back out.
-    private static let enterSequence = [
-        "\u{1B}[22;0t", // save the window title, which the TUI sets while it runs
-        "\u{1B}[?1049h", // alternate screen
-        "\u{1B}[?25l", // hide the cursor until a frame places it
-        "\u{1B}[?7l", // no autowrap: the last column never scrolls the screen
-        "\u{1B}[?2004h", // bracketed paste
-        "\u{1B}[?1004h", // focus in and out
-        "\u{1B}[?1000h\u{1B}[?1002h\u{1B}[?1006h", // mouse buttons and drags, SGR coordinates
-        "\u{1B}[>1u", // kitty keyboard: disambiguate escape codes (ignored where unsupported)
-        "\u{1B}[?u", // ask for the kitty flags, to learn whether it is spoken
-        "\u{1B}]11;?\u{1B}\\", // ask for the background colour
-    ].joined()
-    private static let leaveSequence = [
+    private static func enterSequence(mouse: Bool) -> String {
+        [
+            "\u{1B}[22;0t", // save the window title, which the TUI sets while it runs
+            "\u{1B}[?1049h", // alternate screen
+            "\u{1B}[?25l", // hide the cursor until a frame places it
+            "\u{1B}[?7l", // no autowrap: the last column never scrolls the screen
+            "\u{1B}[?2004h", // bracketed paste
+            "\u{1B}[?1004h", // focus in and out
+            mouse ? "\u{1B}[?1000h\u{1B}[?1002h\u{1B}[?1006h" : "", // mouse buttons and drags, SGR coordinates
+            "\u{1B}[>1u", // kitty keyboard: disambiguate escape codes (ignored where unsupported)
+            "\u{1B}[?u", // ask for the kitty flags, to learn whether it is spoken
+            "\u{1B}]11;?\u{1B}\\", // ask for the background colour
+        ].joined()
+    }
+    /// `EmergencyRestore` writes the same bytes.
+    fileprivate static let leaveSequence = [
         "\u{1B}[<u",
         "\u{1B}[?1003l\u{1B}[?1002l\u{1B}[?1000l\u{1B}[?1006l",
         "\u{1B}[?1004l",
@@ -65,14 +71,17 @@ public final class TerminalSession: @unchecked Sendable {
         "\u{1B}[?1049l",
     ].joined()
 
-    /// Starts the session. `onEvent` is called on the input thread.
-    public static func start(environment: [String: String] = ProcessInfo.processInfo.environment,
-                             onEvent: @escaping @Sendable (TerminalEvent) -> Void) throws -> TerminalSession {
+    /// Starts the session. `onEvent` is called on the input thread, and so is `onInputClosed`, once, when the terminal has
+    /// gone and no event can follow. A closed window usually sends SIGHUP as well, but only to the programs it controls, so
+    /// a program that does not end here may run on unseen. Without `mouse` the terminal keeps the mouse for selecting text.
+    public static func start(environment: [String: String] = ProcessInfo.processInfo.environment, mouse: Bool = true,
+                             onEvent: @escaping @Sendable (TerminalEvent) -> Void,
+                             onInputClosed: (@Sendable () -> Void)? = nil) throws -> TerminalSession {
         guard isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else { throw StartError.notATerminal }
         var pipeEnds: [Int32] = [-1, -1]
         guard pipe(&pipeEnds) == 0 else { throw StartError.failed("pipe: \(String(cString: strerror(errno)))") }
         for end in pipeEnds { _ = fcntl(end, F_SETFD, FD_CLOEXEC) }
-        let session = TerminalSession(onEvent: onEvent, wake: (pipeEnds[0], pipeEnds[1]))
+        let session = TerminalSession(mouse: mouse, onEvent: onEvent, onInputClosed: onInputClosed, wake: (pipeEnds[0], pipeEnds[1]))
         try session.enter()
         EmergencyRestore.install()
         session.startReader()
@@ -80,8 +89,11 @@ public final class TerminalSession: @unchecked Sendable {
         return session
     }
 
-    private init(onEvent: @escaping @Sendable (TerminalEvent) -> Void, wake: (read: Int32, write: Int32)) {
+    private init(mouse: Bool, onEvent: @escaping @Sendable (TerminalEvent) -> Void, onInputClosed: (@Sendable () -> Void)?,
+                 wake: (read: Int32, write: Int32)) {
+        self.mouse = mouse
         self.onEvent = onEvent
+        self.onInputClosed = onInputClosed
         self.wake = wake
     }
 
@@ -115,8 +127,9 @@ public final class TerminalSession: @unchecked Sendable {
     }
 
     /// Reports mouse motion with no button held too (`?1003`), which menus use for hover. It is off otherwise: every
-    /// motion would be an event.
+    /// motion would be an event. It does nothing in a session without the mouse.
     public func setMouseMotion(_ enabled: Bool) {
+        guard mouse else { return }
         write(enabled ? "\u{1B}[?1003h" : "\u{1B}[?1003l")
     }
 
@@ -135,7 +148,7 @@ public final class TerminalSession: @unchecked Sendable {
         }
         guard tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw) == 0 else { throw StartError.failed("tcsetattr: \(String(cString: strerror(errno)))") }
         EmergencyRestore.active = 1
-        write(Self.enterSequence)
+        write(Self.enterSequence(mouse: mouse))
     }
 
     private func leave() {
@@ -149,8 +162,14 @@ public final class TerminalSession: @unchecked Sendable {
     private func startReader() {
         let wakeRead = wake.read
         let onEvent = onEvent
+        let onInputClosed = onInputClosed
         let thread = Thread {
             var parser = TerminalInputParser()
+            // The terminal has gone: what was typed last still counts.
+            func close() {
+                for event in parser.flush() { onEvent(event) }
+                onInputClosed?()
+            }
             var buffer = [UInt8](repeating: 0, count: 4096)
             var fds = [pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0),
                        pollfd(fd: wakeRead, events: Int16(POLLIN), revents: 0)]
@@ -161,7 +180,7 @@ public final class TerminalSession: @unchecked Sendable {
                 let ready = poll(&fds, 2, parser.hasPending ? 25 : -1)
                 if ready < 0 {
                     if errno == EINTR { continue }
-                    return
+                    return close()
                 }
                 if fds[1].revents != 0 { return }
                 if ready == 0 {
@@ -171,10 +190,10 @@ public final class TerminalSession: @unchecked Sendable {
                 if fds[0].revents & Int16(POLLIN) != 0 {
                     let count = buffer.withUnsafeMutableBytes { read(STDIN_FILENO, $0.baseAddress!, $0.count) }
                     if count < 0 && (errno == EINTR || errno == EAGAIN) { continue }
-                    guard count > 0 else { return }
+                    guard count > 0 else { return close() }
                     for event in parser.feed(buffer[0..<count]) { onEvent(event) }
                 } else if fds[0].revents & Int16(POLLHUP | POLLERR | POLLNVAL) != 0 {
-                    return
+                    return close()
                 }
             }
         }
@@ -234,7 +253,7 @@ enum EmergencyRestore {
     static func install() {
         guard !installed else { return }
         installed = true
-        let bytes = Array("\u{1B}[<u\u{1B}[?1003l\u{1B}[?1002l\u{1B}[?1000l\u{1B}[?1006l\u{1B}[?1004l\u{1B}[?2004l\u{1B}[?7h\u{1B}[0m\u{1B}[0 q\u{1B}[?25h\u{1B}[?1049l".utf8)
+        let bytes = Array(TerminalSession.leaveSequence.utf8)
         let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bytes.count)
         buffer.initialize(from: bytes, count: bytes.count)
         leaveBytes = buffer

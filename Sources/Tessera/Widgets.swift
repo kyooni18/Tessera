@@ -78,8 +78,13 @@ extension ScreenCanvas {
 
     /// Writes `text` right-aligned so that it ends at the right edge of `rect`.
     public mutating func writeRight(_ text: String, row: Int, in rect: Rect, style: ScreenLine.Style = .plain) {
+        writeRight(text, row: row, in: rect.column..<(rect.column + rect.width), style: style)
+    }
+
+    /// Writes `text` right-aligned so that it ends at the end of `columns`.
+    public mutating func writeRight(_ text: String, row: Int, in columns: Range<Int>, style: ScreenLine.Style = .plain) {
         let size = ScreenText.columns(of: text)
-        write(text, row: row, column: rect.column + max(0, rect.width - size), style: style, maxWidth: rect.width)
+        write(text, row: row, column: columns.lowerBound + max(0, columns.count - size), style: style, maxWidth: columns.count)
     }
 }
 
