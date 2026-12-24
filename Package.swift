@@ -15,6 +15,8 @@ let package = Package(
         .target(name: "Tessera", dependencies: ["TesseraTerminal"]),
         // Draws the README's sample screens. It is not a product, so packages that use Tessera never build it.
         .executableTarget(name: "TesseraSample", dependencies: ["Tessera", "TesseraTerminal"]),
+        // Measures frames: `swift run -c release TesseraBenchmark`. It is not a product either.
+        .executableTarget(name: "TesseraBenchmark", dependencies: ["Tessera", "TesseraTerminal"]),
         // The seeded fuzzer the tests share. It is not a product either.
         .target(name: "FuzzSupport", path: "Tests/FuzzSupport"),
         .testTarget(name: "TesseraTerminalTests", dependencies: ["TesseraTerminal", "FuzzSupport"]),

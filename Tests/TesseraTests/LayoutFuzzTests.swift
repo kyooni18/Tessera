@@ -103,6 +103,74 @@ import Testing
         #expect(report == nil, "\(report ?? "")")
     }
 
+    /// A reply that grows chunk by chunk, or is edited, is laid out from its earlier version as it is from nothing.
+    @Test func continuedMarkdownIsLaidOutAsIfNew() {
+        func document(_ random: inout Fuzz.Random) -> [String] {
+            (0..<random.int(1...6)).flatMap { _ in
+                let block = random.chance(3) ? Self.table(&random) : Self.text(&random)
+                return block + [random.pick(["\n", "\n\n", "\n```\n", "\na\nb\n\nc\n", "a|b\n---\nc|d\n", "\r", "\r\n"])]
+            }
+        }
+        var continued = 0
+        let report = Fuzz.run("continued", cases: 500, generate: document) { parts, random in
+            let width = Self.width(&random)
+            var layout: MarkdownLayout?
+            func check(_ text: String) -> String? {
+                if layout?.sharedCheckpoints(with: text) != nil { continued += 1 }
+                let next = MarkdownLayout(text, width: width, after: layout), new = MarkdownLayout(text, width: width)
+                if next.lines != new.lines { return "lines at width \(width) of \(String(reflecting: text))" }
+                // Rows are not always asked for, and then an even earlier version's are reused.
+                if !random.chance(3), next.rows != new.rows { return "rows at width \(width) of \(String(reflecting: text))" }
+                layout = next
+                return nil
+            }
+            var end = 0
+            while end < parts.count {
+                end = min(parts.count, end + random.int(1...12))
+                if let failure = check(parts[..<end].joined()) { return failure }
+            }
+            for _ in 0..<3 where !parts.isEmpty {
+                var edited = parts
+                edited[random.int(0...(parts.count - 1))] = random.pick(Self.atoms)
+                if let failure = check(edited.joined()) { return failure }
+            }
+            return nil
+        }
+        #expect(report == nil, "\(report ?? "")")
+        #expect(continued > 100, "the inputs are too short to continue from an earlier version")
+    }
+
+    /// The shortcuts for lines that fit and for text without markup give what the long way gives.
+    @Test func markdownShortcutsAgree() {
+        let report = Fuzz.run("shortcuts", cases: 800, generate: Self.text) { parts, random in
+            let text = parts.joined(), width = max(1, Self.width(&random))
+            if Markdown.inline(text) != Markdown.inline(Array(text), base: .plain) { return "inline" }
+            for line in Markdown.lines(text, width: width) {
+                if let row = Markdown.unbrokenRow(line, width: width), Markdown.brokenRows(line, width: width) != [row] { return "wrap \(line)" }
+            }
+            return nil
+        }
+        #expect(report == nil, "\(report ?? "")")
+    }
+
+    /// A theme looks colours up once for a run of cells, which must give what each role gives on its own.
+    @Test func aRunOfCellsIsThemedAsEachCell() {
+        let styles: [ScreenLine.Style] = [.plain, .bold, .selected, .muted, .init(.accent, underline: true, link: "https://example.com")]
+        let report = Fuzz.run("theme", cases: 200, generate: { random in (0..<random.int(1...20)).map { _ in random.int(0...4) } }) { picks, random in
+            var canvas = ScreenCanvas(width: picks.count, height: 1)
+            for (column, pick) in picks.enumerated() { canvas.write("x", row: 0, column: column, style: styles[pick]) }
+            let monochrome = random.chance(2)
+            let frame = Theme.dark.frame(of: canvas, monochrome: monochrome)
+            for (column, pick) in picks.enumerated() {
+                var alone = ScreenCanvas(width: 1, height: 1)
+                alone.write("x", row: 0, column: 0, style: styles[pick])
+                if frame[0, column] != Theme.dark.frame(of: alone, monochrome: monochrome)[0, 0] { return "column \(column) of \(picks)" }
+            }
+            return nil
+        }
+        #expect(report == nil, "\(report ?? "")")
+    }
+
     /// Every wide character keeps its two cells, and no cell holds something that would act on the terminal or hide.
     private static func flaw(in canvas: ScreenCanvas) -> String? {
         for row in 0..<canvas.height {

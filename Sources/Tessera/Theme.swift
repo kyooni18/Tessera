@@ -100,22 +100,34 @@ public struct Theme: Equatable, Sendable {
     /// The terminal frame a canvas draws as in this theme. Without colour, highlighted cells fall back to reverse video.
     public func frame(of canvas: ScreenCanvas, monochrome: Bool = false) -> TerminalFrame {
         var frame = TerminalFrame(columns: canvas.width, rows: canvas.height)
+        // Neighbours mostly share a style, so its colours are looked up once for a run of cells.
+        var run: (role: ScreenLine.Style, style: CellStyle)?
         for row in 0..<canvas.height {
             for column in 0..<canvas.width {
                 let cell = canvas[row, column]
-                var style = CellStyle(foreground: .rgb(rgb(cell.style.foreground)),
-                                      background: .rgb(rgb(cell.style.background ?? .background)))
-                if cell.style.isBold { style.attributes.insert(.bold) }
-                if cell.style.isItalic { style.attributes.insert(.italic) }
-                if cell.style.isUnderlined { style.attributes.insert(.underline) }
-                if cell.style.isStruck { style.attributes.insert(.strikethrough) }
-                if cell.style.isDim { style.attributes.insert(.dim) }
-                style.link = cell.style.link
-                if monochrome && cell.style.isHighlighted { style.attributes.insert(.reverse) }
+                let style: CellStyle
+                if let run, run.role == cell.style {
+                    style = run.style
+                } else {
+                    style = self.style(of: cell.style, monochrome: monochrome)
+                    run = (cell.style, style)
+                }
                 frame[row, column] = TerminalCell(cell.text, style)
             }
         }
         return frame
+    }
+
+    private func style(of role: ScreenLine.Style, monochrome: Bool) -> CellStyle {
+        var style = CellStyle(foreground: .rgb(rgb(role.foreground)), background: .rgb(rgb(role.background ?? .background)))
+        if role.isBold { style.attributes.insert(.bold) }
+        if role.isItalic { style.attributes.insert(.italic) }
+        if role.isUnderlined { style.attributes.insert(.underline) }
+        if role.isStruck { style.attributes.insert(.strikethrough) }
+        if role.isDim { style.attributes.insert(.dim) }
+        style.link = role.link
+        if monochrome && role.isHighlighted { style.attributes.insert(.reverse) }
+        return style
     }
 }
 

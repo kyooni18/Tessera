@@ -30,34 +30,32 @@ public enum Markdown {
     /// The rows a session's assistant text takes at `width`, as the Rust session view wraps it, each a run of styled spans.
     /// Code panels keep their background but wrap as prose.
     public static func sessionRows(_ content: String, width: Int) -> [[ScreenLine]] {
-        lines(content, width: width).flatMap { line -> [[ScreenLine]] in
-            var plain = line
-            plain.panel = false
-            return wrap(plain, width: width)
-        }
+        MarkdownLayout.of(content, width: width).rows
     }
 
-    /// The parsed lines of one text at one width. A transcript redraws on every key, so a reply is parsed once and reused.
-    private final class LinesBox {
-        let lines: [MarkdownLine]
-        init(_ lines: [MarkdownLine]) { self.lines = lines }
-    }
-    // NSCache is thread-safe; the annotation tells strict concurrency so.
-    nonisolated(unsafe) private static let memo = NSCache<NSString, LinesBox>()
-
+    /// The parsed lines of one text at one width.
     public static func lines(_ content: String, width: Int) -> [MarkdownLine] {
-        let key = "\(width)\u{1}\(content)" as NSString
-        if let hit = memo.object(forKey: key) { return hit.lines }
-        let parsed = parse(content, width: width)
-        memo.setObject(LinesBox(parsed), forKey: key)
-        return parsed
+        MarkdownLayout.of(content, width: width).lines
     }
 
-    private static func parse(_ content: String, width: Int) -> [MarkdownLine] {
-        let source = sourceLines(content)
+    /// The lines of `content` from the byte `start`, where a block begins, and the places between its blocks where a longer
+    /// version of the text can continue.
+    static func parse(_ content: String, from start: Int, width: Int) -> (lines: [MarkdownLine], checkpoints: [MarkdownLayout.Checkpoint]) {
+        let (source, offsets, origins) = sourceLines(content, from: start)
         var lines: [MarkdownLine] = []
+        var checkpoints: [MarkdownLayout.Checkpoint] = []
         var index = 0
+
+        /// Notes the block boundary at `index` when the text after it can no longer change the blocks before it.
+        func noteCheckpoint() {
+            guard index > 0, index < source.count, let raw = origins.map({ $0[index] }) ?? index, raw + 3 < offsets.count,
+                  // `sourceLines` finds tables on its own and may see one across this boundary, but not at such a line.
+                  !source[index].contains("|"), !isTableSeparator(source[index]) else { return }
+            checkpoints.append(.init(offset: offsets[raw], decidedBy: offsets[raw + 3], lines: lines.count))
+        }
+
         while index < source.count {
+            noteCheckpoint()
             let line = source[index]
 
             if let fence = openingFence(line) {
@@ -120,17 +118,25 @@ public enum Markdown {
             lines.append(MarkdownLine(spans: inline(line, base: .plain)))
             index += 1
         }
-        return lines
+        return (lines, checkpoints)
     }
 
-    /// The lines of `content`. Models write HTML line breaks into their replies: a `<br>` reads as the line break it is, not
-    /// as the raw tag. In a table it breaks the line inside its cell, so the table keeps it.
-    private static func sourceLines(_ content: String) -> [String] {
-        let raw = ScreenText.lines(of: content).map(String.init)
-        guard content.range(of: "<br", options: .caseInsensitive) != nil else { return raw }
+    /// The lines of `content` from the byte `start`, and the byte each line of the text starts at. Models write HTML line
+    /// breaks into their replies: a `<br>` reads as the line break it is, not as the raw tag. In a table it breaks the line
+    /// inside its cell, so the table keeps it. With such breaks, `origins` has the line of the text that a line begins, or
+    /// `nil` for a line inside a table or after a break.
+    private static func sourceLines(_ content: String, from start: Int) -> (lines: [String], offsets: [Int], origins: [Int?]?) {
+        let utf8 = content.utf8
+        let tail = content[utf8.index(utf8.startIndex, offsetBy: start)...]
+        let split = ScreenText.lines(of: tail)
+        let offsets = split.map { utf8.distance(from: utf8.startIndex, to: $0.startIndex) }
+        let raw = split.map { String($0) }
+        guard mayBreakLines(tail) else { return (raw, offsets, nil) }
         var lines: [String] = []
+        var origins: [Int?] = []
         var index = 0
         while index < raw.count {
+            origins.append(index)
             if let end = tableEnd(raw, from: index) {
                 lines += raw[index..<end]
                 index = end
@@ -138,12 +144,28 @@ public enum Markdown {
                 lines += breakingLines(raw[index]).split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
                 index += 1
             }
+            origins += Array(repeating: nil, count: lines.count - origins.count)
         }
-        return lines
+        return (lines, offsets, origins)
+    }
+
+    /// Whether `text` has a `<br` in any case, by its bytes: a search that knows about case costs more than the rest of a line.
+    private static func mayBreakLines<S: StringProtocol>(_ text: S) -> Bool {
+        var matched = 0
+        for byte in text.utf8 {
+            switch (matched, byte) {
+            case (_, UInt8(ascii: "<")): matched = 1
+            case (1, UInt8(ascii: "b")), (1, UInt8(ascii: "B")): matched = 2
+            case (2, UInt8(ascii: "r")), (2, UInt8(ascii: "R")): return true
+            default: matched = 0
+            }
+        }
+        return false
     }
 
     static func breakingLines(_ text: String) -> String {
-        text.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
+        guard mayBreakLines(text) else { return text }
+        return text.replacingOccurrences(of: "<br\\s*/?>", with: "\n", options: [.regularExpression, .caseInsensitive])
     }
 
     // MARK: Blocks
@@ -304,12 +326,23 @@ public enum Markdown {
     /// The spans of one line of inline Markdown: emphasis and code lose their markers, links keep their address in
     /// parentheses, and a backslash before punctuation shows the punctuation.
     public static func inline(_ text: String, base: Style = .plain) -> [ScreenLine] {
-        inline(Array(text), base: base)
+        // Most text has no markup, and then it is one span.
+        guard text.utf8.contains(where: isMarkupByte) else { return text.isEmpty ? [] : [ScreenLine(text, base)] }
+        return inline(Array(text), base: base)
+    }
+
+    /// Whether the byte can start something `inline` reads as more than text.
+    private static func isMarkupByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "\\"), UInt8(ascii: "`"), UInt8(ascii: "*"), UInt8(ascii: "_"), UInt8(ascii: "~"), UInt8(ascii: "["),
+             UInt8(ascii: "<"): return true
+        default: return false
+        }
     }
 
     private static let asciiPunctuation = Set("!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~")
 
-    private static func inline(_ content: [Character], base: Style) -> [ScreenLine] {
+    static func inline(_ content: [Character], base: Style) -> [ScreenLine] {
         var spans: [ScreenLine] = []
         var cursor = 0
         var plainStart = 0
@@ -447,6 +480,11 @@ public enum Markdown {
     /// Runs of spaces are kept, a word moves to the next row when it does not fit, and a list item's rows indent under its text.
     public static func wrap(_ line: MarkdownLine, width: Int) -> [[ScreenLine]] {
         guard width > 0 else { return [[]] }
+        return unbrokenRow(line, width: width).map { [$0] } ?? brokenRows(line, width: width)
+    }
+
+    /// `wrap` for any line. The tests compare it with `unbrokenRow`, which must agree.
+    static func brokenRows(_ line: MarkdownLine, width: Int) -> [[ScreenLine]] {
         let indent = continuationIndent(line, width: width)
         var rows: [[ScreenLine]] = [[]]
         var used = 0
@@ -517,6 +555,24 @@ public enum Markdown {
             }
         }
         return rows
+    }
+
+    /// The one row of a line that fits, which most do, with neighbours in one style joined as `wrap` joins them.
+    static func unbrokenRow(_ line: MarkdownLine, width: Int) -> [ScreenLine]? {
+        var used = 0
+        for span in line.spans {
+            used += ScreenText.columns(of: span.text)
+            if used > width { return nil }
+        }
+        var row: [ScreenLine] = []
+        for span in line.spans where !span.text.isEmpty {
+            if let last = row.last, last.style == span.style {
+                row[row.count - 1] = ScreenLine(last.text + span.text, span.style)
+            } else {
+                row.append(span)
+            }
+        }
+        return row
     }
 
     /// How far a wrapped row indents: a code panel by two, a bullet or number by its marker's width, and other lines not at all.

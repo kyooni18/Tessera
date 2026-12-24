@@ -51,7 +51,7 @@ public enum ScreenText {
     }
 
     /// The lines of `text`. A CR LF pair is one `Character`, so splitting at `\n` alone would miss it.
-    static func lines(of text: String) -> [Substring] {
+    static func lines<S: StringProtocol>(of text: S) -> [S.SubSequence] {
         text.split(omittingEmptySubsequences: false) { $0 == "\n" || $0 == "\r\n" }
     }
 

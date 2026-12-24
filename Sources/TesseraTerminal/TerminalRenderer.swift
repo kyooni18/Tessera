@@ -1,10 +1,14 @@
 /// Turns frames into the bytes that draw them. It keeps the frame it drew last and writes only the cells that changed, with
 /// as few cursor moves and style changes as it can. Each frame is one synchronized update (`CSI ? 2026`), so a terminal
-/// that supports it never shows half a frame.
+/// that supports it never shows half a frame. When a page has moved up or down, the terminal is told to move its rows, and
+/// only what is still different is written.
 public struct TerminalRenderer: Sendable {
     public var colorDepth: ColorDepth
     /// Whether the terminal draws curly underlines (`CSI 4:3 m`); others get a straight one.
     public var supportsCurlyUnderline: Bool
+    /// Whether a moved page is moved by the terminal (`DECSTBM` with `IL` and `DL`, which every VT100 descendant has) when
+    /// that takes fewer bytes than writing it again.
+    public var movesRows = true
     private var previous: TerminalFrame?
 
     public init(colorDepth: ColorDepth, supportsCurlyUnderline: Bool = false) {
@@ -20,17 +24,34 @@ public struct TerminalRenderer: Sendable {
 
     public mutating func render(_ frame: TerminalFrame, cursor: TerminalCursor?) -> String {
         var out = "\u{1B}[?2026h\u{1B}[?25l"
-        let full = previous.map { $0.columns != frame.columns || $0.rows != frame.rows } ?? true
-        if full {
-            out += "\u{1B}[0m\u{1B}[H\u{1B}[2J"
+        if let previous, previous.columns == frame.columns, previous.rows == frame.rows {
+            let changes = Changes(from: previous, to: frame)
+            if movesRows, let (move, moved) = Self.move(from: previous, to: frame, changes) {
+                // Which is shorter depends on the text: rows of a table that differ in a few digits are not worth moving.
+                let body = move.sequence + draw(frame, moved)
+                let plain = moved.count * 4 < changes.count ? nil : draw(frame, changes)
+                out += plain.map { $0.utf8.count <= body.utf8.count ? $0 : body } ?? body
+            } else if changes.count > 0 {
+                out += draw(frame, changes)
+            }
+        } else {
+            out += "\u{1B}[0m\u{1B}[H\u{1B}[2J" + draw(frame, nil)
         }
+        if let cursor, cursor.row < frame.rows, cursor.column < frame.columns, cursor.row >= 0, cursor.column >= 0 {
+            out += "\u{1B}[\(cursor.row + 1);\(cursor.column + 1)H\u{1B}[\(cursor.shape.rawValue) q\u{1B}[?25h"
+        }
+        out += "\u{1B}[?2026l"
+        previous = frame
+        return out
+    }
+
+    /// The bytes that draw the changed cells of `frame`, or all of them.
+    private func draw(_ frame: TerminalFrame, _ changes: Changes?) -> String {
+        var out = ""
         var style: CellStyle?
         var at: (row: Int, column: Int)?
-        var dirty = [Bool](repeating: false, count: frame.columns)
-
         for row in 0..<frame.rows {
-            markDirty(&dirty, row: row, frame: frame, full: full)
-            for column in 0..<frame.columns where dirty[column] {
+            for column in 0..<frame.columns where changes?.cells[row * frame.columns + column] ?? true {
                 let cell = frame[row, column]
                 // The right half of a wide character is drawn with its left half.
                 if cell.text.isEmpty { continue }
@@ -58,33 +79,102 @@ public struct TerminalRenderer: Sendable {
             out += "\u{1B}[0m"
             if style.link != nil { out += "\u{1B}]8;;\u{1B}\\" }
         }
-        if let cursor, cursor.row < frame.rows, cursor.column < frame.columns, cursor.row >= 0, cursor.column >= 0 {
-            out += "\u{1B}[\(cursor.row + 1);\(cursor.column + 1)H\u{1B}[\(cursor.shape.rawValue) q\u{1B}[?25h"
-        }
-        out += "\u{1B}[?2026l"
-        previous = frame
         return out
     }
 
-    /// Which cells of `row` to draw. A changed half of a wide character draws the whole character, and a cell that used to
-    /// be the right half of one redraws the character to its left, which the terminal has cut in two.
-    private func markDirty(_ dirty: inout [Bool], row: Int, frame: TerminalFrame, full: Bool) {
-        guard let previous, !full else {
-            for index in dirty.indices { dirty[index] = true }
-            return
-        }
-        for column in 0..<frame.columns {
-            dirty[column] = frame[row, column] != previous[row, column]
-        }
-        for column in 0..<frame.columns where dirty[column] && column > 0 {
-            if frame[row, column].text.isEmpty || previous[row, column].text.isEmpty {
-                dirty[column - 1] = true
+    /// The cells to draw to get from one frame to another of the same size. A changed half of a wide character draws the
+    /// whole character, and a cell that used to be the right half of one redraws the character to its left, which the
+    /// terminal has cut in two.
+    private struct Changes {
+        var cells: [Bool]
+        var count = 0
+        /// The rows and columns the changes lie in.
+        var rows = 0..<0
+        var columns = 0..<0
+
+        /// Nothing is known about what the terminal shows in the rows `unknown`, so they are drawn whole.
+        init(from previous: TerminalFrame, to frame: TerminalFrame, unknown: Range<Int> = 0..<0) {
+            let width = frame.columns
+            cells = Array(repeating: false, count: width * frame.rows)
+            var left = width, right = 0
+            for row in 0..<frame.rows {
+                let start = row * width
+                var isChanged = false
+                for index in start..<(start + width) where unknown.contains(row) || frame.cells[index] != previous.cells[index] {
+                    cells[index] = true
+                    isChanged = true
+                }
+                guard isChanged else { continue }
+                for column in 1..<max(1, width) where cells[start + column] {
+                    if frame[row, column].text.isEmpty || previous[row, column].text.isEmpty { cells[start + column - 1] = true }
+                    if column + 1 < width && frame[row, column + 1].text.isEmpty { cells[start + column + 1] = true }
+                }
+                if width > 1, cells[start], frame[row, 1].text.isEmpty { cells[start + 1] = true }
+                for column in 0..<width where cells[start + column] {
+                    count += 1
+                    left = min(left, column)
+                    right = max(right, column + 1)
+                }
+                rows = (rows.isEmpty ? row : rows.lowerBound)..<(row + 1)
             }
-            if column + 1 < frame.columns && frame[row, column + 1].text.isEmpty {
-                dirty[column + 1] = true
-            }
+            if left < right { columns = left..<right }
         }
-        if frame.columns > 1, dirty[0], frame[row, 1].text.isEmpty { dirty[1] = true }
+    }
+
+    // MARK: Moved rows
+
+    /// Rows that the terminal moves: `rows` scroll up by `distance`, or down when it is negative.
+    private struct Move {
+        var rows: Range<Int>
+        var distance: Int
+
+        /// Deleting and inserting lines inside a scroll region, unlike scrolling it, never adds to the scrollback.
+        var sequence: String {
+            "\u{1B}[0m\u{1B}[\(rows.lowerBound + 1);\(rows.upperBound)r\u{1B}[\(rows.lowerBound + 1);1H"
+                + "\u{1B}[\(abs(distance))\(distance > 0 ? "M" : "L")\u{1B}[r"
+        }
+    }
+
+    /// The move that explains most of the changed rows, with the changes left after it, if there is one.
+    /// Only the columns that changed are compared, so a page can move beside a rail that stays.
+    private static func move(from previous: TerminalFrame, to frame: TerminalFrame, _ changes: Changes) -> (Move, Changes)? {
+        // A small change is cheaper to write than to look into.
+        guard changes.rows.count > 2, changes.count > 64 else { return nil }
+        // Text alone is enough to guess by: whatever the guess gets wrong is still different afterwards, and drawn.
+        func hash(_ frame: TerminalFrame, _ row: Int) -> UInt64 {
+            var hash: UInt64 = 0xCBF2_9CE4_8422_2325
+            for index in (row * frame.columns + changes.columns.lowerBound)..<(row * frame.columns + changes.columns.upperBound) {
+                for byte in frame.cells[index].text.utf8 { hash = (hash ^ UInt64(byte)) &* 0x100_0000_01B3 }
+            }
+            return hash
+        }
+        // Rows that look the same, such as blank ones, say nothing about where they came from.
+        var origins: [UInt64: Int?] = [:]
+        for row in changes.rows {
+            let key = hash(previous, row)
+            origins[key] = .some(origins[key] == nil ? row : nil)
+        }
+        var found: [Int: (count: Int, first: Int, last: Int)] = [:]
+        for row in changes.rows {
+            guard let origin = origins[hash(frame, row)] ?? nil, origin != row else { continue }
+            let known = found[origin - row]
+            found[origin - row] = ((known?.count ?? 0) + 1, known?.first ?? row, row)
+        }
+        // Ties go to the shortest move, and then up, so that the same frames always give the same bytes.
+        guard let (distance, rows) = found.filter({ $0.value.count > 1 }).max(by: { a, b in
+            (a.value.count, -abs(a.key), a.key) < (b.value.count, -abs(b.key), b.key)
+        }) else { return nil }
+        let move = Move(rows: min(rows.first, rows.first + distance)..<(max(rows.last, rows.last + distance) + 1), distance: distance)
+
+        var moved = previous
+        let width = frame.columns
+        for row in move.rows where move.rows.contains(row + distance) {
+            moved.cells.replaceSubrange((row * width)..<((row + 1) * width),
+                                        with: previous.cells[((row + distance) * width)..<((row + distance + 1) * width)])
+        }
+        let unknown = distance > 0 ? (move.rows.upperBound - distance)..<move.rows.upperBound
+            : move.rows.lowerBound..<(move.rows.lowerBound - distance)
+        return (move, Changes(from: moved, to: frame, unknown: unknown))
     }
 
     /// The SGR (and OSC 8) bytes that change the pen from one style to the next. The pen is reset and set whole, which is

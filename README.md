@@ -30,6 +30,33 @@ measures it differently cannot shift the row.
 table is too wide, its widest columns shrink and wrap inside their cells. When even that is unreadable, each row becomes a
 block of `header: value` lines. A table that is still being streamed is drawn from the start of its separator row.
 
+## Frame cost
+
+```sh
+swift run -c release TesseraBenchmark          # every scenario; add a word to run some, such as `scroll`
+```
+
+It needs no terminal, and prints the processor time of each stage of a frame and the bytes written. Medians on a Mac with
+an Apple M4 Pro (macOS 27.4, Swift 6.4.4), 2026-12-24. "Start" is commit `11441eb`, before hidden-character
+display and table layout; "before" is `1c5818c`, with them; "after" adds kept Markdown blocks and moved rows.
+
+| scenario | start ms | before ms | after ms | before bytes | after bytes |
+|---|---:|---:|---:|---:|---:|
+| same frame again, 200x60 | 0.67 | 0.69 | 0.54 | 22 | 22 |
+| one typed character, 200x60 | 0.68 | 0.67 | 0.56 | 89 | 89 |
+| scroll one row, 80x24 | 0.18 | 0.18 | 0.17 | 3705 | 288 |
+| scroll one row, 200x60 | 0.79 | 0.81 | 0.80 | 10544 | 927 |
+| scroll one row, 400x120 | 2.53 | 2.65 | 2.79 | 21527 | 1008 |
+| Hangul and emoji, first 200x60 | 1.45 | 1.92 | 1.76 | 28507 | 28507 |
+| answer streamed to 100 KB | 15.5 | 19.1 | 0.82 | 7213 | 5094 |
+| one typed character, 100 KB above | 13.4 | 13.1 | 0.36 | 70 | 70 |
+| whole 100 KB answer, not seen | 29.8 | 36.7 | 24.9 | 22 | 22 |
+| table streamed to 300 rows | 3.1 | 5.5 | 3.6 | 4079 | 1519 |
+| table of 500 rows, not seen | 9.5 | 16.5 | 10.6 | 22 | 22 |
+
+Finding a moved page costs a little processor time on very large screens and saves most of the bytes, which is what is felt
+over ssh. `TerminalRenderer.movesRows = false` turns it off. A table is still laid out whole as it grows.
+
 ## Screens as SVG
 
 `SVGRenderer` draws a `TerminalFrame` as an SVG image, so a screen can be seen without a terminal:
@@ -52,6 +79,6 @@ selection. A failure prints its seed and a shrunk input. For a longer run, give 
 repeat one with its seed:
 
 ```sh
-TESSERA_FUZZ_SECONDS=120 swift test --filter Fuzz
+TESSERA_FUZZ_SECONDS=120 swift test --filter 'Fuzz|Replay'
 TESSERA_FUZZ_SEED=15617 swift test --filter Fuzz
 ```
