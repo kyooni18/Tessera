@@ -24,6 +24,9 @@ emoji, Persian and Indic text, variation selectors, flags, jamo and combining ma
 blank columns. Emoji such as ❤️ and 1️⃣ take two columns; the renderer places the cell after one itself, so a terminal that
 measures it differently cannot shift the row.
 
+Widths were compared with Apple Terminal and Ghostty, character by character. [What they say](docs/terminal-widths.md) has the
+table, the limits, and how to ask another terminal.
+
 ## Markdown tables
 
 `Markdown` lays a table out as a whole: columns are measured in terminal cells and aligned as the separator row says. When a

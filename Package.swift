@@ -17,6 +17,8 @@ let package = Package(
         .executableTarget(name: "TesseraSample", dependencies: ["Tessera", "TesseraTerminal"]),
         // Measures frames: `swift run -c release TesseraBenchmark`. It is not a product either.
         .executableTarget(name: "TesseraBenchmark", dependencies: ["Tessera", "TesseraTerminal"]),
+        // Asks a real terminal how wide it draws things: docs/terminal-widths.md. It is not a product either.
+        .executableTarget(name: "TesseraProbe", dependencies: ["Tessera", "TesseraTerminal"]),
         // The seeded fuzzer the tests share. It is not a product either.
         .target(name: "FuzzSupport", path: "Tests/FuzzSupport"),
         .testTarget(name: "TesseraTerminalTests", dependencies: ["TesseraTerminal", "FuzzSupport"]),

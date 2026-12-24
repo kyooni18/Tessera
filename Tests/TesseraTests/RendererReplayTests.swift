@@ -9,16 +9,17 @@ import Testing
     /// lines. Anything else is a failure.
     struct Terminal {
         var columns: Int, rows: Int
-        /// Whether emoji sequences are drawn in one column, as some terminals do, instead of two.
-        var narrowSequences: Bool
+        /// How sequences are drawn: in the columns Tessera counts, in one, or as Apple Terminal does, part by part.
+        enum Sequences: CaseIterable { case whole, narrow, parts }
+        var sequences: Sequences
         var cells: [TerminalCell]
         var row = 0, column = 0
         var pen = CellStyle.plain
         var region: Range<Int>
         var failure: String?
 
-        init(columns: Int, rows: Int, narrowSequences: Bool) {
-            (self.columns, self.rows, self.narrowSequences) = (columns, rows, narrowSequences)
+        init(columns: Int, rows: Int, sequences: Sequences) {
+            (self.columns, self.rows, self.sequences) = (columns, rows, sequences)
             // What a shell left on the screen.
             cells = Array(repeating: TerminalCell("#"), count: columns * rows)
             region = 0..<rows
@@ -48,7 +49,7 @@ import Testing
 
         private mutating func put(_ character: Character) {
             let isSequence = character.unicodeScalars.count > 1 && !character.unicodeScalars.dropFirst().allSatisfy(TextSafety.isMark)
-            let size = isSequence && narrowSequences ? 1 : ScreenText.columns(of: character)
+            let size = isSequence && sequences == .narrow ? 1 : ScreenText.columns(of: character)
             guard row < rows, column + size <= columns else { return failure = "text outside the screen" }
             let index = row * columns + column
             if cells[index].text.isEmpty { cells[index - 1].text = " " }
@@ -56,6 +57,16 @@ import Testing
             cells[index] = TerminalCell(String(character), pen)
             if size == 2 { cells[index + 1] = TerminalCell("", pen) }
             column += size
+            guard isSequence, sequences == .parts else { return }
+            // Apple Terminal goes on with the other parts over the next cells: a joiner takes one, an emoji two.
+            for scalar in character.unicodeScalars.dropFirst() where !TextSafety.isMark(scalar) {
+                for _ in 0..<(TextSafety.isHidden(scalar) ? 1 : 2) where column < columns {
+                    let index = row * columns + column
+                    if column + 1 < columns, cells[index + 1].text.isEmpty { cells[index + 1].text = " " }
+                    cells[index] = TerminalCell("?", pen)
+                    column += 1
+                }
+            }
         }
 
         private mutating func control(_ text: String, _ final: Character) {
@@ -131,7 +142,7 @@ import Testing
             var top = 10, input = ""
             var renderer = TerminalRenderer(colorDepth: .trueColor), plain = renderer
             plain.movesRows = false
-            var terminals = [false, true].map { Terminal(columns: width, rows: height, narrowSequences: $0) }
+            var terminals = Terminal.Sequences.allCases.map { Terminal(columns: width, rows: height, sequences: $0) }
             for step in steps {
                 var random = Fuzz.Random(seed: step)
                 switch random.int(0...9) {

@@ -63,14 +63,16 @@ public struct TerminalRenderer: Sendable {
                     style = cell.style
                 }
                 let wide = column + 1 < frame.columns && frame[row, column + 1].text.isEmpty
-                if Self.hasDisputedWidth(cell.text) {
-                    // Terminals disagree about the width of emoji sequences. Blank both cells first, so a terminal that
+                let text = TextSafety.cell(cell.text)
+                // A wide character that is replaced leaves half of its cells empty.
+                if Self.hasDisputedWidth(text) || (wide && text == TextSafety.substitute) {
+                    // Terminals disagree about the width of these. Blank both cells first, so a terminal that
                     // draws a narrow one leaves nothing behind, and place the next cell without trusting the cursor.
                     if wide { out += "  \u{1B}[\(row + 1);\(column + 1)H" }
-                    out += Self.printable(TextSafety.cell(cell.text))
+                    out += Self.printable(text)
                     at = nil
                 } else {
-                    out += Self.printable(TextSafety.cell(cell.text))
+                    out += Self.printable(text)
                     at = (row, column + (wide ? 2 : 1))
                 }
             }
@@ -110,6 +112,13 @@ public struct TerminalRenderer: Sendable {
                     if column + 1 < width && frame[row, column + 1].text.isEmpty { cells[start + column + 1] = true }
                 }
                 if width > 1, cells[start], frame[row, 1].text.isEmpty { cells[start + 1] = true }
+                // A character that a terminal draws wider than its cells lands on the ones after it, so they are drawn again.
+                var damaged = 0
+                for column in 0..<width {
+                    if column < damaged { cells[start + column] = true }
+                    guard cells[start + column], TerminalRenderer.hasDisputedWidth(frame.cells[start + column].text) else { continue }
+                    damaged = max(damaged, column + TerminalRenderer.reach(frame.cells[start + column].text))
+                }
                 for column in 0..<width where cells[start + column] {
                     count += 1
                     left = min(left, column)
@@ -222,13 +231,39 @@ public struct TerminalRenderer: Sendable {
         return String(String.UnicodeScalarView(text.unicodeScalars.map { TextSafety.isControl($0) ? "\u{FFFD}" : $0 }))
     }
 
-    /// Whether the text is several scalars that a terminal may measure one by one or as a whole: emoji with a selector,
-    /// a skin tone or a joiner, flags, keycaps, and conjoining letters. Plain combining marks take no column anywhere.
-    private static func hasDisputedWidth(_ text: String) -> Bool {
-        guard text.utf8.count > 2, text.unicodeScalars.count > 1 else { return false }
-        return text.unicodeScalars.dropFirst().contains { scalar in
-            if scalar.value == 0xFE0E || scalar.value == 0xFE0F || scalar.value == 0x20E3 { return true }
-            return !TextSafety.isMark(scalar) && !TextSafety.isHidden(scalar)
+    /// Whether terminals give the text different widths, so the cell after it has to be placed. Measured in Apple Terminal and
+    /// Ghostty, see `docs/terminal-widths.md`. Several scalars may be measured one by one or as a whole: emoji with a
+    /// selector, a skin tone or a joiner, flags, keycaps, and letters with spacing vowel signs or joiners. Plain combining
+    /// marks take no column anywhere.
+    package static func hasDisputedWidth(_ text: String) -> Bool {
+        guard text.utf8.count > 2 else { return false }
+        let scalars = text.unicodeScalars
+        guard let first = scalars.first else { return false }
+        if scalars.index(after: scalars.startIndex) == scalars.endIndex { return hasDisputedWidth(first) }
+        return scalars.dropFirst().contains { !TextSafety.isMark($0) || TextSafety.isHidden($0) || isEnclosing($0) }
+    }
+
+    /// Characters whose width changed between Unicode versions, or that a terminal here gives another width than Unicode.
+    private static func hasDisputedWidth(_ scalar: Unicode.Scalar) -> Bool {
+        switch scalar.value {
+        case ..<0x115F: return false
+        case 0x115F...0x11FF, 0x2329...0x232A, 0x2630...0x2637, 0x268A...0x268F, 0x2E3A...0x2E3B, 0x3248...0x324F,
+             0x4DC0...0x4DFF, 0xD7B0...0xD7FB, 0x16D63...0x16D6A, 0x16FE0...0x18DF2, 0x1AFF0...0x1B2FB, 0x1D300...0x1D376:
+            return true
+        case 0x1F000...0x1FAFF:
+            return (0x1F1E6...0x1F265).contains(scalar.value) || !scalar.properties.isEmojiPresentation
+        default: return false
+        }
+    }
+
+    private static func isEnclosing(_ scalar: Unicode.Scalar) -> Bool { scalar.properties.generalCategory == .enclosingMark }
+
+    /// The most columns a terminal moves for a text of disputed width: Apple Terminal draws the parts of a joined emoji beside
+    /// each other, with a column for each joiner or tag, over the cells that follow.
+    private static func reach(_ text: String) -> Int {
+        text.unicodeScalars.dropFirst().reduce(2) { reach, scalar in
+            if TextSafety.isMark(scalar) { return reach + (isEnclosing(scalar) ? 1 : 0) }
+            return reach + (TextSafety.isHidden(scalar) ? 1 : 2)
         }
     }
 }

@@ -184,8 +184,10 @@ import Testing
                 }
                 if TextSafety.parts(of: text.unicodeScalars) != nil { return "hidden character in \(String(reflecting: text))" }
                 let wide = column + 1 < canvas.width && canvas[row, column + 1].text.isEmpty
-                if ScreenText.columns(of: text) != (wide ? 2 : 1) {
-                    return "\(String(reflecting: text)) takes \(ScreenText.columns(of: text)) columns in \(wide ? 2 : 1) cells at \(row),\(column)"
+                // A lone vowel or final consonant sits on a circle, which Swift does not count as one character.
+                let columns = ScreenText.columns(of: text.first == "◌" && text.count > 1 ? String(text.dropFirst()) : text)
+                if columns != (wide ? 2 : 1) {
+                    return "\(String(reflecting: text)) takes \(columns) columns in \(wide ? 2 : 1) cells at \(row),\(column)"
                 }
                 column += wide ? 2 : 1
             }

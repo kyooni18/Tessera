@@ -64,8 +64,10 @@ public enum ScreenText {
     static let tabColumns = 4
 
     /// The width of one character in terminal columns, as `ScreenCanvas` draws it. East Asian wide characters and emoji take
-    /// two, including a text symbol that a variation selector turns into an emoji. A character with hidden parts, such as
-    /// bidirectional controls or zero-width spaces, takes one more for the substitute that shows them. A tab takes four.
+    /// two, including a text symbol that a variation selector turns into an emoji, and so do letters that a terminal sets side
+    /// by side, such as an Indic consonant with a spacing vowel sign. `docs/terminal-widths.md` has what terminals say.
+    /// A character with hidden parts, such as bidirectional controls or zero-width spaces, takes one more for the substitute
+    /// that shows them. A tab takes four.
     public static func columns(of character: Character) -> Int {
         if let simple = simpleColumns(of: character) { return simple }
         let glyph = Glyph(character)
@@ -82,12 +84,15 @@ public enum ScreenText {
         case 0xAC00...0xD7A3, 0x4E00...0x9FFF: return 2
         case 0x2500...0x259F: return 1
         default:
-            if TextSafety.isControl(first) || TextSafety.isHidden(first) || TextSafety.isMark(first) { return nil }
+            if TextSafety.isControl(first) || TextSafety.isHidden(first) || TextSafety.isMark(first) || TextSafety.isTrailingJamo(first) {
+                return nil
+            }
             return columns(of: first)
         }
     }
 
     private static func columns(of scalar: Unicode.Scalar) -> Int {
+        if scalar.value < 0x1100 { return 1 }
         if scalar.properties.isEmojiPresentation { return 2 }
         return wideRanges.contains { $0.contains(scalar.value) } ? 2 : 1
     }
@@ -131,24 +136,28 @@ public enum ScreenText {
             }
             // What is drawn may start after the first scalar, such as a skin tone behind a hidden character.
             let base = text.unicodeScalars.first ?? first
-            if TextSafety.isMark(base) {
-                // A mark with no letter to sit on.
+            if TextSafety.isMark(base) || TextSafety.isTrailingJamo(base) {
+                // A mark with no letter to sit on, or a vowel or final consonant with no syllable. Terminals give both no
+                // column, and would add them to the cell before.
                 source = source ?? original
                 text = "\u{25CC}" + text
+                columns = Self.columns(of: text.unicodeScalars, first: "\u{25CC}")
                 return
             }
             columns = Self.columns(of: text.unicodeScalars, first: base)
         }
 
         /// The base decides, unless a selector, a skin tone or a joiner makes a text symbol an emoji. Unicode (UAX #11) asks
-        /// for two columns there. Terminals differ, so the renderer places the cell after one.
+        /// for two columns there. Terminals differ, so the renderer places the cell after one. Other parts that are not marks
+        /// take columns of their own, up to the two that a cell has: a terminal erases a wide character cut in half.
         private static func columns(of scalars: String.UnicodeScalarView, first: Unicode.Scalar) -> Int {
             let base = ScreenText.columns(of: first)
-            guard base == 1, first.properties.isEmoji else { return base }
-            let isEmoji = scalars.dropFirst().contains {
-                $0.value == 0xFE0F || $0.properties.isEmojiModifier || $0.value == 0x200D
-            }
-            return isEmoji ? 2 : 1
+            guard base == 1 else { return base }
+            let isEmoji = first.properties.isEmoji
+            return scalars.dropFirst().contains { scalar in
+                if isEmoji, scalar.value == 0xFE0F || scalar.value == 0x200D { return true }
+                return !TextSafety.isMark(scalar) && !TextSafety.isHidden(scalar) && !TextSafety.isTrailingJamo(scalar)
+            } ? 2 : 1
         }
     }
 
@@ -164,11 +173,13 @@ public enum ScreenText {
         return text[..<end]
     }
 
-    /// The code points that take two columns: the East Asian wide and fullwidth blocks, with Hangul syllables and the
-    /// emoji pictograph blocks.
+    /// The code points that take two columns: wide and fullwidth in Unicode's EastAsianWidth, with the gaps between assigned
+    /// ones filled. Emoji are decided by their default presentation, so a pictograph such as U+1F5A5 that is text by default
+    /// takes one.
     private static let wideRanges: [ClosedRange<UInt32>] = [
-        0x1100...0x115F, 0x2E80...0x303E, 0x3041...0x33FF, 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xA000...0xA4CF,
-        0xAC00...0xD7A3, 0xF900...0xFAFF, 0xFE30...0xFE4F, 0xFF00...0xFF60, 0xFFE0...0xFFE6,
-        0x1F300...0x1F64F, 0x1F900...0x1F9FF, 0x20000...0x3FFFD,
+        0x1100...0x115F, 0x2329...0x232A, 0x2630...0x2637, 0x268A...0x268F, 0x2E80...0x303E, 0x3041...0x3247,
+        0x3250...0x4DBF, 0x4DC0...0x4DFF, 0x4E00...0x9FFF, 0xA000...0xA4CF, 0xA960...0xA97C, 0xAC00...0xD7A3, 0xF900...0xFAFF,
+        0xFE10...0xFE19, 0xFE30...0xFE6B, 0xFF01...0xFF60, 0xFFE0...0xFFE6, 0x16FE0...0x18DF2, 0x1AFF0...0x1B2FB,
+        0x1D300...0x1D356, 0x1D360...0x1D376, 0x1F200...0x1F265, 0x20000...0x3FFFD,
     ]
 }

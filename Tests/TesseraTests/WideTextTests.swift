@@ -3,6 +3,16 @@ import Testing
 @testable import Tessera
 
 @Suite struct WideTextTests {
+    /// What Apple Terminal 2.15 and Ghostty 1.4.0 both answered: docs/terminal-widths.md.
+    @Test(arguments: [
+        ("🖥", 1), ("🌶", 1), ("🕹", 1), ("㉈", 1), ("🖥\u{FE0F}", 2), ("🚀", 2), ("🥹", 2), ("한", 2), ("ㅎ", 2), ("〈", 2),
+        ("☰", 2), ("䷀", 2), ("\u{A960}", 2), ("︐", 2), ("﹐", 2), ("\u{17000}", 2), ("\u{18D80}", 2), ("\u{1B001}", 2),
+        ("\u{1B170}", 2), ("\u{1D300}", 2), ("🈁", 2), ("का", 2), ("क्ष", 2), ("नि", 2), ("தி", 2), ("กำ", 2), ("क", 1),
+        ("ก\u{E34}", 1), ("·", 1), ("…", 1), ("①", 1), ("●", 1), ("─", 1), ("\u{FFFD}", 1), ("\u{1161}", 1),
+    ]) func widthsAreWhatTerminalsUse(text: String, columns: Int) {
+        #expect(ScreenText.columns(of: text) == columns)
+    }
+
     /// Hangul takes two columns, so fitting and wrapping count columns and never split a syllable.
     @Test func wideCharactersCountTwoColumns() {
         #expect(ScreenText.fit("안녕하세요", 5) == "안녕…")

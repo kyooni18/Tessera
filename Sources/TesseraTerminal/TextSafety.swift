@@ -43,6 +43,11 @@ package enum TextSafety {
         return category == .nonspacingMark || category == .enclosingMark
     }
 
+    /// A Hangul vowel or final consonant, which has no column of its own: it joins the consonant before it.
+    package static func isTrailingJamo(_ scalar: Unicode.Scalar) -> Bool {
+        (0x1160...0x11FF).contains(scalar.value) || (0xD7B0...0xD7FB).contains(scalar.value)
+    }
+
     /// The parts of one character: what may be drawn, and the index of its first scalar that may not.
     package struct Parts {
         package var drawn: String

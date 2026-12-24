@@ -47,7 +47,7 @@ import Testing
     /// Joiners, selectors and marks that change how a character looks are text, not hidden.
     @Test(arguments: [
         ("👩‍💻", 2), ("❤️‍🔥", 2), ("👍🏽", 2), ("🇰🇷", 2), ("🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}", 2),
-        ("\u{1112}\u{1161}\u{11AB}", 2), ("e\u{301}\u{323}", 1), ("می\u{200C}خواهم", 7), ("क\u{94D}\u{200D}ष", 1), ("שלום", 4),
+        ("\u{1112}\u{1161}\u{11AB}", 2), ("e\u{301}\u{323}", 1), ("می\u{200C}خواهم", 7), ("क\u{94D}\u{200D}ष", 2), ("שלום", 4),
         ("葛\u{E0100}", 2), ("❤\u{FE0F}", 2), ("❤", 1), ("1\u{FE0F}\u{20E3}", 2), ("1\u{20E3}", 1), ("©\u{FE0F}", 2),
     ]) func visibleTextIsUnchanged(text: String, columns: Int) {
         #expect(ScreenText.columns(of: text) == columns)
