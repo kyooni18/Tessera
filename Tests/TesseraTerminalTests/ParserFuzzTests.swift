@@ -88,6 +88,40 @@ import Testing
         #expect(report == nil, "\(report ?? "")")
     }
 
+    /// Whole sequences of each kind, cut at every byte, joined and mutated. Each cut must give the same events as one read,
+    /// and after any of them a plain key must still be read.
+    @Test func truncatedAndMutatedSequencesNeverTrapOrLeavePending() {
+        let whole: [[UInt8]] = [
+            "\u{1B}[97;5u", "\u{1B}[57399;2:3u", "\u{1B}[1;5A", "\u{1B}[15;2~", "\u{1B}OP", "\u{1B}[<0;12;7M", "\u{1B}[<35;200;99m",
+            "\u{1B}]11;rgb:ffff/0000/8080\u{7}", "\u{1B}]11;rgb:ff/00/00\u{1B}\\", "\u{1B}[200~paste \u{1B}[A\u{1B}[201~", "\u{1B}[I", "\u{1B}[O",
+            "\u{1B}\u{7F}", "é", "👨‍👩‍👧",
+        ].map { Array($0.utf8) }
+        let report = Fuzz.run("parser truncation", cases: 3000, generate: { random in
+            var bytes: [UInt8] = []
+            for _ in 0..<random.int(1...6) {
+                var piece = random.pick(whole)
+                if random.chance(3) { piece = Array(piece[..<random.int(0...piece.count)]) }
+                if random.chance(5), !piece.isEmpty { piece[random.int(0...(piece.count - 1))] = UInt8(random.int(0...255)) }
+                bytes += piece
+            }
+            return bytes
+        }) { bytes, random in
+            let whole = Self.events([bytes[...]])
+            if whole.pending { return "pending after flush: \(bytes)" }
+            for cut in bytes.indices where Self.events([bytes[..<cut], bytes[cut...]]).events != whole.events {
+                return "cut at \(cut) changed events for \(bytes)"
+            }
+            // Whatever came before, a key after a BEL and a paste end must still be read.
+            var parser = TerminalInputParser()
+            _ = parser.feed(bytes)
+            _ = parser.flush()
+            let after = parser.feed(Array("\u{7}\u{1B}[201~\u{1B}[B".utf8)) + parser.flush()
+            if after.last != .key(KeyEvent(.down)) { return "after \(bytes) the down key was not read: \(after)" }
+            return nil
+        }
+        #expect(report == nil, "\(report ?? "")")
+    }
+
     /// A flush may come between any two reads, when the sender stalls. It may settle a held key early, but must not leave
     /// the parser unable to read what follows.
     @Test func flushAtAnyPointLeavesTheParserReading() {
