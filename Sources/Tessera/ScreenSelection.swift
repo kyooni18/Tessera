@@ -52,6 +52,7 @@ public struct ScreenSelection: Equatable, Sendable {
     /// The selected rows that `canvas` has. A selection outlives the frame it was made on, so after the terminal shrinks it
     /// may lie partly or wholly outside.
     private func rows(in canvas: ScreenCanvas) -> Range<Int> {
+        guard canvas.width > 0 else { return 0..<0 }
         let (start, end) = ordered
         let last = min(end.row, canvas.height - 1)
         let first = min(max(start.row, 0), canvas.height)

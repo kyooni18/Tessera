@@ -63,7 +63,7 @@ import Testing
     }
 
     /// Every wide cell keeps exactly one continuation, no continuation has no lead, and a row's cells add to its width.
-    private static func flaw(in canvas: ScreenCanvas) -> String? {
+    static func flaw(in canvas: ScreenCanvas) -> String? {
         for row in 0..<canvas.height {
             var sum = 0
             var column = 0
