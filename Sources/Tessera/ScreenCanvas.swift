@@ -23,7 +23,8 @@ public struct ScreenCanvas: Equatable, Sendable {
 
     public let width: Int
     public let height: Int
-    private var rows: [[Cell]]
+    /// Read by `Theme.frame(of:)`, which goes through every cell of every frame.
+    private(set) var rows: [[Cell]]
 
     /// A canvas of blank cells on `background`, which a region of the screen takes, such as the body beside the rail.
     public init(width: Int, height: Int, background: ScreenLine.Style.Background = .background) {

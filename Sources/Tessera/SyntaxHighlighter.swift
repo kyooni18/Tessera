@@ -66,7 +66,7 @@ enum SyntaxHighlighter {
         var spans: [ScreenLine] = []
         func emit(_ range: Range<Int>, _ style: Style) {
             guard !range.isEmpty else { return }
-            let text = String(chars[range])
+            let text = String(joining: chars[range])
             if let last = spans.last, last.style == style {
                 spans[spans.count - 1] = ScreenLine(last.text + text, style)
             } else {
@@ -90,7 +90,7 @@ enum SyntaxHighlighter {
                 index = end
                 continue
             }
-            if hash, current == "#", index == 0 || chars[index - 1].isWhitespace {
+            if hash, current == "#", index == 0 || chars[index - 1].isBlank {
                 emit(index..<chars.count, styled(.comment))
                 break
             }
@@ -101,15 +101,15 @@ enum SyntaxHighlighter {
                 }
                 end = min(chars.count, end + 1)
                 // A key in JSON or YAML reads as a name, its value as a string.
-                let isKey = keywords == data && chars[end...].first(where: { !$0.isWhitespace }) == ":"
+                let isKey = keywords == data && chars[end...].first(where: { !$0.isBlank }) == ":"
                 emit(index..<end, styled(isKey ? .function : .string))
                 index = end
                 continue
             }
-            if current.isNumber || (current == "." && rest > 1 && chars[index + 1].isNumber),
+            if current.isNumeric || (current == "." && rest > 1 && chars[index + 1].isNumeric),
                index == 0 || !isIdentifier(chars[index - 1]) {
                 var end = index + 1
-                while end < chars.count, chars[end].isLetter || chars[end].isNumber || chars[end] == "." || chars[end] == "_" {
+                while end < chars.count, chars[end].isAlphabetic || chars[end].isNumeric || chars[end] == "." || chars[end] == "_" {
                     end += 1
                 }
                 emit(index..<end, styled(.number))
@@ -119,7 +119,7 @@ enum SyntaxHighlighter {
             if isIdentifierStart(current) {
                 var end = index + 1
                 while end < chars.count, isIdentifier(chars[end]) { end += 1 }
-                let word = String(chars[index..<end])
+                let word = String(joining: chars[index..<end])
                 let next = chars[end...].first
                 let style: Style
                 if keywords.contains(word) {
@@ -135,18 +135,18 @@ enum SyntaxHighlighter {
                 index = end
                 continue
             }
-            emit(index..<index + 1, current.isPunctuation || current.isSymbol ? styled(.punctuation) : base)
+            emit(index..<index + 1, current != " " && (current.isPunctuation || current.isSymbol) ? styled(.punctuation) : base)
             index += 1
         }
         return spans
     }
 
     private static func isIdentifierStart(_ character: Character) -> Bool {
-        character.isLetter || character == "_" || character == "$" || character == "@"
+        character.isAlphabetic || character == "_" || character == "$" || character == "@"
     }
 
     private static func isIdentifier(_ character: Character) -> Bool {
-        character.isLetter || character.isNumber || character == "_" || character == "$"
+        character.isAlphabetic || character.isNumeric || character == "_" || character == "$"
     }
 
     // MARK: Keywords

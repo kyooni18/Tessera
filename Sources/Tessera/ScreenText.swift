@@ -183,3 +183,40 @@ public enum ScreenText {
         0x1D300...0x1D356, 0x1D360...0x1D376, 0x1F200...0x1F265, 0x20000...0x3FFFD,
     ]
 }
+
+/// What `Character` says about itself, without a Unicode property lookup for the characters most text is made of. Markdown
+/// asks this of nearly every character of a reply.
+extension Character {
+    /// `isWhitespace`.
+    var isBlank: Bool {
+        let value = unicodeScalars.first?.value ?? 0
+        if value < 0x80 { return value == 0x20 || (0x09...0x0D).contains(value) }
+        if (0xAC00...0xD7A3).contains(value) { return false }
+        return isWhitespace
+    }
+
+    /// `isLetter`.
+    var isAlphabetic: Bool {
+        let value = unicodeScalars.first?.value ?? 0
+        if value < 0x80 { return (0x41...0x5A).contains(value) || (0x61...0x7A).contains(value) }
+        if (0xAC00...0xD7A3).contains(value) { return true }
+        return isLetter
+    }
+
+    /// `isNumber`.
+    var isNumeric: Bool {
+        let value = unicodeScalars.first?.value ?? 0
+        if value < 0x80 { return (0x30...0x39).contains(value) }
+        if (0xAC00...0xD7A3).contains(value) { return false }
+        return isNumber
+    }
+}
+
+extension String {
+    /// The characters as a string. `String.init` over a slice of an array finds out at run time what it was given, which
+    /// costs more than the joining when the pieces are as short as words.
+    init(joining characters: ArraySlice<Character>) {
+        self.init()
+        for character in characters { append(character) }
+    }
+}

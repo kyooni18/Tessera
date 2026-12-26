@@ -119,10 +119,39 @@ final class MarkdownLayout: @unchecked Sendable {
 
     // MARK: Cache
 
-    private static func key(_ content: String, _ width: Int) -> NSString { "\(width)\u{1}\(content)" as NSString }
+    /// A text and a width as `NSCache` looks them up. A string as the key would be bridged to `NSString` on every lookup,
+    /// which reads all of it to count its UTF-16 units, so a long reply would cost time on every key pressed.
+    private final class Key: NSObject {
+        let content: String
+        let width: Int
+        private let digest: Int
+
+        init(_ content: String, _ width: Int) {
+            var content = content
+            content.makeContiguousUTF8()
+            self.content = content
+            self.width = width
+            // The length and the two ends tell texts apart well enough, and take the same time for any text.
+            var hasher = Hasher()
+            hasher.combine(width)
+            hasher.combine(content.utf8.count)
+            for byte in content.utf8.prefix(32) { hasher.combine(byte) }
+            for byte in content.utf8.suffix(32) { hasher.combine(byte) }
+            digest = hasher.finalize()
+        }
+
+        override var hash: Int { digest }
+
+        /// Byte for byte: `String.==` would also take a differently composed text, which lays out to other cells.
+        override func isEqual(_ object: Any?) -> Bool {
+            guard let other = object as? Key else { return false }
+            return width == other.width && content.utf8.count == other.content.utf8.count
+                && MarkdownLayout.commonPrefix(content, other.content) == content.utf8.count
+        }
+    }
 
     // NSCache is thread-safe; the annotation tells strict concurrency so.
-    nonisolated(unsafe) private static let memo = NSCache<NSString, MarkdownLayout>()
+    nonisolated(unsafe) private static let memo = NSCache<Key, MarkdownLayout>()
     private static let recentLock = NSLock()
     /// The texts laid out last, newest at the end: a new text may be a longer version of one of them.
     nonisolated(unsafe) private static var recent: [MarkdownLayout] = []
@@ -130,7 +159,7 @@ final class MarkdownLayout: @unchecked Sendable {
 
     /// The layout of `content`. A transcript redraws on every key, so a reply is laid out once and reused.
     static func of(_ content: String, width: Int) -> MarkdownLayout {
-        let key = key(content, width)
+        let key = Key(content, width)
         if let hit = memo.object(forKey: key) { return hit }
         let candidates = recentLock.withLock { recent }
         var previous: MarkdownLayout?
@@ -144,7 +173,7 @@ final class MarkdownLayout: @unchecked Sendable {
         memo.setObject(layout, forKey: key)
         // The version this one grew from will not be drawn again. Keeping every prefix of a long reply would fill the memory.
         let replaced = previous.flatMap { commonPrefix($0.content, layout.content) == $0.content.utf8.count ? $0 : nil }
-        if let replaced { memo.removeObject(forKey: Self.key(replaced.content, width)) }
+        if let replaced { memo.removeObject(forKey: Key(replaced.content, width)) }
         recentLock.withLock {
             recent.removeAll { $0 === replaced }
             recent.append(layout)

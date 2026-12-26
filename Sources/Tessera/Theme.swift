@@ -102,17 +102,23 @@ public struct Theme: Equatable, Sendable {
         var frame = TerminalFrame(columns: canvas.width, rows: canvas.height)
         // Neighbours mostly share a style, so its colours are looked up once for a run of cells.
         var run: (role: ScreenLine.Style, style: CellStyle)?
-        for row in 0..<canvas.height {
-            for column in 0..<canvas.width {
-                let cell = canvas[row, column]
-                let style: CellStyle
-                if let run, run.role == cell.style {
-                    style = run.style
-                } else {
-                    style = self.style(of: cell.style, monochrome: monochrome)
-                    run = (cell.style, style)
+        // The cells are read in place: a copy of each would count references to its strings for every cell of every frame.
+        frame.cells.withUnsafeMutableBufferPointer { cells in
+            var index = 0
+            for row in canvas.rows.indices {
+                for column in canvas.rows[row].indices {
+                    let role = canvas.rows[row][column].style
+                    let style: CellStyle
+                    if let run, run.role == role {
+                        style = run.style
+                    } else {
+                        style = self.style(of: role, monochrome: monochrome)
+                        run = (role, style)
+                    }
+                    cells[index].text = canvas.rows[row][column].text
+                    cells[index].style = style
+                    index += 1
                 }
-                frame[row, column] = TerminalCell(cell.text, style)
             }
         }
         return frame

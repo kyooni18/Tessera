@@ -2,7 +2,7 @@ import Foundation
 import Tessera
 import TesseraTerminal
 
-// Measures what a frame costs, without a terminal: `swift run -c release TesseraBenchmark [filter]`.
+// Measures what a frame and what reading input cost, without a terminal: `swift run -c release TesseraBenchmark [filter]`.
 //
 // Each scenario draws frames the way a program does: lay text out, paint a canvas, turn it into a frame with a theme, and
 // render the bytes. It uses only public API that Tessera has had from the start, so this file also builds in an old checkout.
@@ -10,6 +10,7 @@ import TesseraTerminal
 struct Sample {
     var layout = 0.0, paint = 0.0, theme = 0.0, render = 0.0
     var bytes = 0
+    var output = ""
     var total: Double { layout + paint + theme + render }
 }
 
@@ -32,12 +33,24 @@ func pad(_ text: String, _ width: Int, left: Bool = false) -> String {
 
 let filter = CommandLine.arguments.dropFirst().first
 
+/// A running FNV-1a hash of everything a scenario gives out, so two builds can be told to behave the same.
+struct Digest: CustomStringConvertible {
+    private var value: UInt64 = 0xCBF2_9CE4_8422_2325
+    mutating func add(_ text: String) {
+        for byte in text.utf8 { value = (value ^ UInt64(byte)) &* 0x100_0000_01B3 }
+        value = (value ^ 0xFF) &* 0x100_0000_01B3
+    }
+    var description: String { String(format: "%016llx", value) }
+}
+
 /// Prints the row of one scenario. `frame` draws frame number `index`; `warmUp` frames come first and are not counted.
 func scenario(_ name: String, frames: Int, warmUp: Int = 5, _ frame: (Int) -> Sample) {
     if let filter, !name.localizedCaseInsensitiveContains(filter) { return }
     var samples: [Sample] = []
+    var digest = Digest()
     for index in 0..<(warmUp + frames) {
         let sample = autoreleasepool { frame(index) }
+        digest.add(sample.output)
         if index >= warmUp { samples.append(sample) }
     }
     func cell(_ value: Double) -> String { pad(String(format: "%.3f", value), 9, left: true) }
@@ -45,7 +58,7 @@ func scenario(_ name: String, frames: Int, warmUp: Int = 5, _ frame: (Int) -> Sa
     let stages: [KeyPath<Sample, Double>] = [\.layout, \.paint, \.theme, \.render]
     let row = [pad(name, 34), cell(percentile(totals, 0.5)), cell(percentile(totals, 0.95))]
         + stages.map { stage in cell(percentile(samples.map { $0[keyPath: stage] }, 0.5)) }
-        + [pad("\(Int(percentile(samples.map { Double($0.bytes) }, 0.5)))", 8, left: true)]
+        + [pad("\(Int(percentile(samples.map { Double($0.bytes) }, 0.5)))", 8, left: true), "\(digest)"]
     print("| " + row.joined(separator: " | ") + " |")
 }
 
@@ -141,15 +154,20 @@ func draw(_ renderer: inout TerminalRenderer, cursor: TerminalCursor? = nil, _ p
     sample.theme = milliseconds { frame = Theme.dark.frame(of: canvas) }
     sample.render = milliseconds { out = renderer.render(frame, cursor: cursor) }
     sample.bytes = out.utf8.count
+    sample.output = out
     return sample
 }
 
 // MARK: Scenarios
 
-print("Milliseconds of processor time for each frame. The stages are medians; bytes are the median of what goes to the terminal.\n")
+print("""
+Milliseconds of processor time for each frame. The stages are medians; bytes are the median of what goes to the terminal.
+The digest covers every byte of every frame: it changes only when what the terminal gets changes.
+
+""")
 print("| " + [pad("scenario", 34)].joined() + " | " + ["median", "p95", "layout", "paint", "theme", "render"].map { pad($0, 9, left: true) }
-    .joined(separator: " | ") + " | " + pad("bytes", 8, left: true) + " |")
-print("|" + String(repeating: "-", count: 36) + String(repeating: "|----------:", count: 6) + "|---------:|")
+    .joined(separator: " | ") + " | " + pad("bytes", 8, left: true) + " | " + pad("digest", 16) + " |")
+print("|" + String(repeating: "-", count: 36) + String(repeating: "|----------:", count: 6) + "|---------:|------------------|")
 
 for (width, height) in [(80, 24), (200, 60), (400, 120)] {
     let size = "\(width)x\(height)"
@@ -222,3 +240,95 @@ do {
         return sample
     }
 }
+
+// A build that prints faster than the screen is drawn: each frame shows the last page of a log that has grown by 40 lines.
+do {
+    let log = (0..<12_000).map { index in
+        switch index % 5 {
+        case 0: "[\(index)/12000] Compiling Tessera Module\(index % 37).swift"
+        case 1: "Sources/Tessera/File\(index % 91).swift:\(index % 800):17: warning: variable 'value' was never mutated"
+        case 2: "\tlet value = compute(\"text\", \(index)) // 한글 설명 ✅"
+        case 3: "ld: " + String(repeating: "-framework Foundation ", count: 8)
+        default: "Test \"wide cells stay whole\" passed after 0.\(index % 997) seconds."
+        }
+    }
+    var renderer = TerminalRenderer(colorDepth: .trueColor)
+    for (width, height) in [(200, 60)] {
+        scenario("build log \(width)x\(height)", frames: 250) { index in
+            let end = 100 + index * 40
+            return draw(&renderer) {
+                var canvas = ScreenCanvas(width: width, height: height)
+                for row in 0..<height { canvas.write(log[end - height + row], row: row, column: 0) }
+                return canvas
+            }
+        }
+    }
+}
+
+// A window being dragged: every frame has a width not laid out before, with 100 KB of transcript to wrap.
+do {
+    var renderer = TerminalRenderer(colorDepth: .trueColor)
+    scenario("resize with 100 KB transcript", frames: 40, warmUp: 1) { index in
+        let width = 80 + index * 3
+        var rows: Rows = []
+        let layout = milliseconds { rows = Markdown.sessionRows(long, width: width) }
+        renderer.invalidate()
+        var sample = draw(&renderer) { screen(width, 40, rows: rows, from: max(0, rows.count - 38)) }
+        sample.layout = layout
+        return sample
+    }
+}
+
+// MARK: Input
+
+/// Feeds `input` to a parser in reads of `chunk` bytes, and prints how fast it was read.
+func parse(_ name: String, _ input: @autoclosure () -> [UInt8], chunk: Int = 4096, runs: Int = 9) {
+    if let filter, !name.localizedCaseInsensitiveContains(filter) { return }
+    let input = input()
+    var times: [Double] = []
+    var digest = Digest()
+    var count = 0
+    for run in 0..<runs {
+        autoreleasepool {
+            var events: [TerminalEvent] = []
+            times.append(milliseconds {
+                var parser = TerminalInputParser()
+                var start = 0
+                while start < input.count {
+                    let end = min(start + chunk, input.count)
+                    events += parser.feed(input[start..<end])
+                    start = end
+                }
+                events += parser.flush()
+            })
+            if run == 0 {
+                count = events.count
+                for event in events { digest.add("\(event)") }
+            }
+        }
+    }
+    let median = percentile(times, 0.5)
+    let rate = Double(input.count) / 1e6 / (median / 1e3)
+    print("| " + [pad(name, 34), pad(String(format: "%.3f", median), 9, left: true), pad(String(format: "%.1f", rate), 8, left: true),
+                  pad("\(count)", 8, left: true), "\(digest)"].joined(separator: " | ") + " |")
+}
+
+/// `unit` repeated until there are `bytes` of it.
+func repeated(_ unit: String, bytes: Int) -> [UInt8] {
+    let unit = Array(unit.utf8)
+    var result: [UInt8] = []
+    result.reserveCapacity(bytes + unit.count)
+    while result.count < bytes { result += unit }
+    return result
+}
+
+print("\nReading 1 MB of input in reads of 4096 bytes. Milliseconds are the median of 9 runs.\n")
+print("| " + [pad("input", 34), pad("ms", 9, left: true), pad("MB/s", 8, left: true), pad("events", 8, left: true), pad("digest", 16)]
+    .joined(separator: " | ") + " |")
+print("|" + String(repeating: "-", count: 36) + String(repeating: "|----------:", count: 1) + "|---------:|---------:|------------------|")
+parse("typed ASCII", repeated("the quick brown fox jumps over the lazy dog. ", bytes: 1_000_000))
+parse("typed Korean and emoji", repeated("다람쥐 헌 쳇바퀴에 타고파 🚀 ", bytes: 1_000_000))
+parse("mouse moving", repeated("\u{1B}[<35;120;40M\u{1B}[<35;121;41M\u{1B}[<64;7;9M", bytes: 1_000_000))
+parse("arrows and kitty keys", repeated("\u{1B}[A\u{1B}[1;5C\u{1B}[97;5u\u{1B}[3~\u{1B}OP\u{1B}x", bytes: 1_000_000))
+parse("pasted build log", Array("\u{1B}[200~".utf8) + repeated("Compiling Module.swift 한글 ok\r\n", bytes: 1_000_000) + Array("\u{1B}[201~".utf8))
+parse("pasted colored log", Array("\u{1B}[200~".utf8) + repeated("\u{1B}[32mok\u{1B}[0m \u{1B}[1mbuild\u{1B}[0m\r", bytes: 1_000_000) + Array("\u{1B}[201~".utf8))

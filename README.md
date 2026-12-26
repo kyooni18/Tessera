@@ -65,7 +65,8 @@ block of `header: value` lines. A table that is still being streamed is drawn fr
 swift run -c release TesseraBenchmark          # every scenario; add a word to run some, such as `scroll`
 ```
 
-It needs no terminal, and prints the processor time of each stage of a frame and the bytes written. Medians on a Mac with
+It needs no terminal, and prints the processor time of each stage of a frame, the bytes written and the speed of the input
+parser. Later numbers, and what was done to get them, are in [docs/performance.md](docs/performance.md). Medians on a Mac with
 an Apple M4 Pro (macOS 27.4, Swift 6.4.4), 2026-12-24. "Start" is commit `11441eb`, before hidden-character
 display and table layout; "before" is `1c5818c`, with them; "after" adds kept Markdown blocks and moved rows.
 

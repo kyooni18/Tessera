@@ -175,7 +175,7 @@ public enum Markdown {
     private static let panelSpace = "\u{a0}"
 
     private static func codeBlock(fenceIndent: Int, label: String, body rawBody: [String], width: Int) -> [MarkdownLine] {
-        let body = rawBody.map { stripIndent($0, fenceIndent).replacingOccurrences(of: "\t", with: "    ") }
+        let body = rawBody.map { Self.expandingTabs(stripIndent($0, fenceIndent)) }
         // Keep the panel nested under its list item while leaving room for code.
         let indent = min(fenceIndent, max(0, width - 12) / 2)
         let available = max(width - indent, 1)
@@ -203,6 +203,10 @@ public enum Markdown {
         return lines
     }
 
+    private static func expandingTabs(_ line: String) -> String {
+        line.utf8.contains(UInt8(ascii: "\t")) ? line.replacingOccurrences(of: "\t", with: "    ") : line
+    }
+
     private static func heading(_ level: Int, _ text: String) -> MarkdownLine {
         let marker = switch level {
         case 1: "◆ "
@@ -225,7 +229,7 @@ public enum Markdown {
     }
 
     private static func fenceLabel(_ info: String) -> String {
-        let first = info.split(whereSeparator: { $0.isWhitespace }).first.map(String.init) ?? "code"
+        let first = info.split(whereSeparator: { $0.isBlank }).first.map(String.init) ?? "code"
         let label = first.trimmingCharacters(in: CharacterSet(charactersIn: "{}."))
         return label.isEmpty ? "code" : label
     }
@@ -233,7 +237,7 @@ public enum Markdown {
     private static func isClosingFence(_ line: String, marker: Character, minimum: Int) -> Bool {
         let trimmed = trim(line)
         let length = trimmed.prefix(while: { $0 == marker }).count
-        return length >= minimum && trimmed.dropFirst(length).allSatisfy { $0.isWhitespace }
+        return length >= minimum && trimmed.dropFirst(length).allSatisfy { $0.isBlank }
     }
 
     private static func atxHeading(_ line: String) -> (Int, String)? {
@@ -254,7 +258,9 @@ public enum Markdown {
     }
 
     private static func isHorizontalRule(_ line: String) -> Bool {
-        let compact = line.filter { !$0.isWhitespace }
+        // Most lines are ruled out by how they start.
+        guard let start = line.first(where: { !$0.isBlank }), start == "-" || start == "*" || start == "_" else { return false }
+        let compact = line.filter { !$0.isBlank }
         guard compact.count >= 3, let marker = compact.first, "-*_".contains(marker) else { return false }
         return compact.allSatisfy { $0 == marker }
     }
@@ -318,7 +324,7 @@ public enum Markdown {
 
     /// Whether the last line of a streamed text is the start of a separator row, so the table does not wait for all of it.
     private static func isArrivingSeparator(_ line: String) -> Bool {
-        line.contains("|") && line.allSatisfy { "|:-".contains($0) || $0.isWhitespace }
+        line.contains("|") && line.allSatisfy { "|:-".contains($0) || $0.isBlank }
     }
 
     // MARK: Inline
@@ -349,7 +355,7 @@ public enum Markdown {
         let count = content.count
 
         func flush(_ end: Int) {
-            if plainStart < end { spans.append(ScreenLine(String(content[plainStart..<end]), base)) }
+            if plainStart < end { spans.append(ScreenLine(String(joining: content[plainStart..<end]), base)) }
         }
         func matches(_ marker: [Character], at index: Int) -> Bool {
             index + marker.count <= count && content[index..<index + marker.count].elementsEqual(marker)
@@ -365,11 +371,16 @@ public enum Markdown {
         func inWord(_ offset: Int, _ markerLength: Int) -> Bool {
             let before = offset > 0 ? content[offset - 1] : nil
             let after = offset + markerLength < count ? content[offset + markerLength] : nil
-            return (before?.isLetter == true || before?.isNumber == true) && (after?.isLetter == true || after?.isNumber == true)
+            return (before?.isAlphabetic == true || before?.isNumeric == true) && (after?.isAlphabetic == true || after?.isNumeric == true)
         }
 
         while cursor < count {
             let current = content[cursor]
+            // Each case below starts with one of these, and most characters are none of them.
+            guard let byte = current.utf8.first, isMarkupByte(byte) else {
+                cursor += 1
+                continue
+            }
             let next: Character? = cursor + 1 < count ? content[cursor + 1] : nil
 
             if current == "\\", let escaped = next, asciiPunctuation.contains(escaped) {
@@ -388,7 +399,7 @@ public enum Markdown {
                     flush(cursor)
                     var code = inlineCodeStyle
                     code.isBold = base.isBold
-                    spans.append(ScreenLine(String(content[bodyStart..<end]), code))
+                    spans.append(ScreenLine(String(joining: content[bodyStart..<end]), code))
                     cursor = end + ticks
                     plainStart = cursor
                     continue
@@ -438,11 +449,11 @@ public enum Markdown {
                 let urlStart = labelEnd + 2
                 if let urlEnd = find([")"], from: urlStart) {
                     flush(cursor)
-                    let url = String(content[urlStart..<urlEnd])
+                    let url = String(joining: content[urlStart..<urlEnd])
                     let label = Array(content[(cursor + 1)..<labelEnd])
                     spans += inline(label, base: linkStyle(url, base: base))
                     // The address stays readable in terminals that cannot open a link.
-                    if !url.isEmpty && String(label) != url { spans.append(ScreenLine(" (\(url))", Style(.muted))) }
+                    if !url.isEmpty && String(joining: label[...]) != url { spans.append(ScreenLine(" (\(url))", Style(.muted))) }
                     cursor = urlEnd + 1
                     plainStart = cursor
                     continue
@@ -450,7 +461,7 @@ public enum Markdown {
             }
 
             if current == "<", let end = find([">"], from: cursor + 1) {
-                let target = String(content[(cursor + 1)..<end])
+                let target = String(joining: content[(cursor + 1)..<end])
                 if target.hasPrefix("https://") || target.hasPrefix("http://") {
                     flush(cursor)
                     spans.append(ScreenLine(target, linkStyle(target, base: base)))
@@ -505,7 +516,7 @@ public enum Markdown {
         for span in line.spans {
             style = span.style
             for run in textRuns(span.text) {
-                let whitespace = run.allSatisfy { $0.isWhitespace }
+                let whitespace = run.allSatisfy { $0.isBlank }
                 let runWidth = ScreenText.columns(of: run)
                 if whitespace {
                     if !hasContent && rows.count > 1 { continue }
@@ -592,7 +603,7 @@ public enum Markdown {
         var current = ""
         var whitespace: Bool?
         for character in value {
-            let isSpace = character.isWhitespace
+            let isSpace = character.isBlank
             if let whitespace, whitespace != isSpace {
                 runs.append(current)
                 current = ""
@@ -632,7 +643,7 @@ public enum Markdown {
     }
 
     private static func leadingWhitespace(_ line: String) -> Int {
-        line.prefix(while: { $0.isWhitespace }).utf8.count
+        line.prefix(while: { $0.isBlank }).utf8.count
     }
 
     static func trim(_ value: String) -> String {
@@ -640,12 +651,12 @@ public enum Markdown {
     }
 
     private static func trimStart(_ value: String) -> String {
-        String(value.drop(while: { $0.isWhitespace }))
+        String(value.drop(while: { $0.isBlank }))
     }
 
     private static func trimEnd(_ value: String) -> String {
         var result = value
-        while result.last?.isWhitespace == true { result.removeLast() }
+        while result.last?.isBlank == true { result.removeLast() }
         return result
     }
 }

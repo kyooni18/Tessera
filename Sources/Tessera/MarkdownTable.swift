@@ -11,7 +11,7 @@ struct MarkdownTable {
         var character: Character
         var style: ScreenLine.Style
         var columns: Int
-        var isSpace: Bool { character.isWhitespace && character != "\u{a0}" }
+        var isSpace: Bool { character.isBlank && character != "\u{a0}" }
     }
     private typealias Cell = [Piece]
 
@@ -260,7 +260,7 @@ struct MarkdownTable {
             } else if character == "`" {
                 let ticks = content[index...].prefix(while: { $0 == "`" }).count
                 let end = codeEnd(content, from: index + ticks, ticks: ticks)
-                let code = String(content[index..<(end ?? index + ticks)])
+                let code = String(joining: content[index..<(end ?? index + ticks)])
                 // Code keeps its backslashes, except the one that GitHub's tables ask for before a pipe.
                 cell += end == nil ? code : code.replacing("\\|", with: "|")
                 index = end ?? index + ticks
@@ -316,17 +316,17 @@ struct MarkdownTable {
             case "`":
                 let ticks = content[index...].prefix(while: { $0 == "`" }).count
                 guard let end = codeEnd(content, from: index + ticks, ticks: ticks) else {
-                    return String(content) + String(repeating: "`", count: ticks) + (isBold ? "**" : "")
+                    return String(joining: content[...]) + String(repeating: "`", count: ticks) + (isBold ? "**" : "")
                 }
                 index = end
             case "*" where index + 1 < content.count && content[index + 1] == "*":
                 isBold.toggle()
                 index += 2
             case "*" where isBold && index + 1 == content.count:
-                return String(content) + "*"
+                return String(joining: content[...]) + "*"
             default: index += 1
             }
         }
-        return isBold ? String(content) + "**" : line
+        return isBold ? String(joining: content[...]) + "**" : line
     }
 }
