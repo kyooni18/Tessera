@@ -31,6 +31,14 @@ public struct ScreenLine: Equatable, Sendable {
         /// A hyperlink target the terminal can open (OSC 8).
         public var link: String?
 
+        // Keep soft wrap boundaries with each run when a caller paints its text and style onto a canvas.
+        struct Copy: Hashable, Sendable {
+            var joinsPrevious = false
+            var joinsNext = false
+            var original: Character?
+        }
+        var copy = Copy()
+
         public init(_ foreground: Foreground = .text, on background: Background? = nil, bold: Bool = false, highlighted: Bool = false,
                     italic: Bool = false, underline: Bool = false, strike: Bool = false, dim: Bool = false, link: String? = nil) {
             self.foreground = foreground

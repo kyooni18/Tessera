@@ -28,7 +28,7 @@ public enum Markdown {
     static let quoteStyle = Style(.dim, italic: true)
 
     /// The rows a session's assistant text takes at `width`, as the Rust session view wraps it, each a run of styled spans.
-    /// Code panels keep their background but wrap as prose.
+    /// Code panels keep their background and indent when a source line wraps.
     public static func sessionRows(_ content: String, width: Int) -> [[ScreenLine]] {
         MarkdownLayout.of(content, width: width).rows
     }
@@ -193,10 +193,23 @@ public enum Markdown {
             return MarkdownLine(spans: spans.filter { !$0.text.isEmpty }, panel: indent == 0)
         }
 
-        var lines = [row([ScreenLine(label, labelStyle)], used: min(ScreenText.columns(of: label), inner))]
+        let fittedLabel = ScreenText.columns(of: label) <= inner ? label : ScreenText.fit(label, inner)
+        var lines = [row([ScreenLine(fittedLabel, labelStyle)], used: ScreenText.columns(of: fittedLabel))]
         for line in body {
-            for chunk in hardWrap(SyntaxHighlighter.spans(line, language: label, base: codeStyle), width: inner) {
-                lines.append(row(chunk.spans, used: chunk.used))
+            let spans = SyntaxHighlighter.spans(line, language: label, base: codeStyle)
+            let used = spans.reduce(0) { $0 + ScreenText.columns(of: $1.text) }
+            if used <= inner {
+                lines.append(row(spans, used: used))
+                continue
+            }
+
+            // Keep the source indent where possible, with room for at least one wide character.
+            let hanging = min(line.prefix(while: { $0 == " " }).count, inner / 2, max(0, inner - 2))
+            let continuation = hanging == 0 ? [] : [ScreenLine(String(repeating: panelSpace, count: hanging), codeStyle)]
+            let chunks = wrapAtBoundaries(spans, firstWidth: inner, continuationWidth: inner - hanging) { $0.isBlank }
+            for (index, chunk) in chunks.enumerated() {
+                let prefix = index == 0 ? [] : continuation
+                lines.append(row(prefix + chunk.spans, used: (index == 0 ? 0 : hanging) + chunk.used))
             }
         }
         lines.append(row([], used: 0))
@@ -544,6 +557,18 @@ public enum Markdown {
                     continue
                 }
 
+                if isURL(run) {
+                    let chunks = wrapAtBoundaries([ScreenLine(run, style)], firstWidth: width - used,
+                                                  continuationWidth: width - indent) { urlSeparators.contains($0) }
+                    for (index, chunk) in chunks.enumerated() {
+                        if index > 0 { newRow() }
+                        rows[rows.count - 1] += chunk.spans
+                        used = (index > 0 ? indent : used) + chunk.used
+                    }
+                    hasContent = true
+                    continue
+                }
+
                 for character in run {
                     let cells = ScreenText.columns(of: character)
                     if used + cells > width {
@@ -615,22 +640,79 @@ public enum Markdown {
         return runs
     }
 
-    /// The rows of a highlighted code line at `width` columns, each with the columns it uses. An empty line still takes a row.
-    private static func hardWrap(_ spans: [ScreenLine], width: Int) -> [(spans: [ScreenLine], used: Int)] {
-        var rows: [(spans: [ScreenLine], used: Int)] = [([], 0)]
-        for span in spans {
-            var text = ""
-            for character in span.text {
-                let cells = ScreenText.columns(of: character)
-                if rows[rows.count - 1].used + cells > width && rows[rows.count - 1].used > 0 {
-                    if !text.isEmpty { rows[rows.count - 1].spans.append(ScreenLine(text, span.style)) }
-                    text = ""
-                    rows.append(([], 0))
-                }
-                text.append(character)
-                rows[rows.count - 1].used += cells
+    private static let urlSeparators = Set("/?&=-#")
+
+    private static func isURL(_ run: String) -> Bool {
+        // Includes the muted target after a link label and an autolink whose closing bracket is still streaming.
+        let target = run.first == "(" || run.first == "<" ? run.dropFirst() : run[...]
+        return target.hasPrefix("https://") || target.hasPrefix("http://")
+    }
+
+    private struct WrapCharacter {
+        let text: Character
+        let style: Style
+        let columns: Int
+    }
+
+    /// Greedily uses the last boundary that fits, measuring across style changes. An oversized grapheme gets one cell
+    /// with its original text still available for copying.
+    private static func wrapAtBoundaries(_ spans: [ScreenLine], firstWidth: Int, continuationWidth: Int,
+                                         breakAfter: (Character) -> Bool) -> [(spans: [ScreenLine], used: Int)] {
+        let characters = spans.flatMap { span in
+            span.text.map { WrapCharacter(text: $0, style: span.style, columns: ScreenText.columns(of: $0)) }
+        }
+        var rows: [(spans: [ScreenLine], used: Int)] = []
+        var start = 0
+        while start < characters.count {
+            let limit = rows.isEmpty ? firstWidth : continuationWidth
+            var end = start
+            var used = 0
+            var boundary: (end: Int, used: Int)?
+            while end < characters.count {
+                let character = characters[end]
+                let columns = character.columns > limit ? 1 : character.columns
+                guard used + columns <= limit else { break }
+                used += columns
+                end += 1
+                if breakAfter(character.text) { boundary = (end, used) }
             }
-            if !text.isEmpty { rows[rows.count - 1].spans.append(ScreenLine(text, span.style)) }
+            if end < characters.count, let boundary {
+                (end, used) = (boundary.end, boundary.used)
+            }
+
+            var row: [ScreenLine] = []
+            var text = ""
+            var style = characters[start].style
+            for index in start..<end {
+                let character = characters[index]
+                var nextStyle = character.style
+                let substitute = character.columns > limit
+                if substitute { nextStyle.copy.original = character.text }
+                if nextStyle != style {
+                    if !text.isEmpty { row.append(ScreenLine(text, style)) }
+                    text = ""
+                    style = nextStyle
+                }
+                text.append(substitute ? "…" : character.text)
+                if substitute {
+                    row.append(ScreenLine(text, style))
+                    text = ""
+                }
+            }
+            if !text.isEmpty { row.append(ScreenLine(text, style)) }
+            if start > 0 {
+                var first = row[0].style
+                first.copy.joinsPrevious = true
+                row[0] = ScreenLine(row[0].text, first)
+            }
+            if end < characters.count {
+                let last = row.count - 1
+                var style = row[last].style
+                style.copy.joinsNext = true
+                row[last] = ScreenLine(row[last].text, style)
+            }
+            rows.append((row, used))
+            start = end
         }
         return rows
     }

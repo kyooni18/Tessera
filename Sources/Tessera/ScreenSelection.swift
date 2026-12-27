@@ -59,19 +59,46 @@ public struct ScreenSelection: Equatable, Sendable {
         return first..<max(first, last + 1)
     }
 
-    /// The selected text of `canvas`, as it was written and not as substitutes show it: each row's cells, without the spaces that end it, joined by line breaks.
+    /// Reads the selected cells as written, joining rows that were split only to fit the screen.
     public func text(in canvas: ScreenCanvas) -> String {
         guard !isEmpty else { return "" }
-        var lines: [String] = []
-        for row in rows(in: canvas) {
-            guard let range = columns(row: row, in: canvas) else { lines.append(""); continue }
+        var result = ""
+        let selectedRows = rows(in: canvas)
+        var startOfContinuation: Int?
+        for row in selectedRows {
+            defer { if startOfContinuation == nil && row < selectedRows.upperBound - 1 { result += "\n" } }
+            let rowCells = canvas.rows[row]
+            let start = startOfContinuation
+            startOfContinuation = nil
+            guard let range = columns(row: row, in: canvas) else { continue }
+
+            var end: Int?
+            if row + 1 < selectedRows.upperBound,
+               let lastCell = range.last(where: { rowCells[$0].style.copy.joinsNext }),
+               let nextStart = canvas.rows[row + 1].firstIndex(where: { $0.style.copy.joinsPrevious }) {
+                end = lastCell + 1
+                startOfContinuation = nextStart
+            }
+
+            let lower = max(range.lowerBound, start ?? range.lowerBound)
+            let upper = min(range.upperBound, end ?? range.upperBound)
             var line = ""
-            for column in range { line += canvas[row, column].source ?? canvas[row, column].text }
-            // Scalar by scalar: a prefix mark such as U+0600 makes one `Character` of itself and the blank after it.
-            while line.unicodeScalars.last == " " || line.unicodeScalars.last == "\u{00A0}" { line.unicodeScalars.removeLast() }
-            lines.append(line)
+            if lower < upper {
+                for cell in rowCells[lower..<upper] {
+                    if let original = cell.style.copy.original {
+                        line.append(original)
+                    } else {
+                        line += cell.source ?? cell.text
+                    }
+                }
+            }
+            if end == nil {
+                // A prefix mark such as U+0600 makes one Character of itself and the blank after it.
+                while line.unicodeScalars.last == " " || line.unicodeScalars.last == "\u{00A0}" { line.unicodeScalars.removeLast() }
+            }
+            result += line
         }
-        return lines.joined(separator: "\n")
+        return result
     }
 
     /// Marks the selected cells on `canvas` in the selection colours.
