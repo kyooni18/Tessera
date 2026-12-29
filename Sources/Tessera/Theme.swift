@@ -125,7 +125,8 @@ public struct Theme: Equatable, Sendable {
     }
 
     private func style(of role: ScreenLine.Style, monochrome: Bool) -> CellStyle {
-        var style = CellStyle(foreground: .rgb(rgb(role.foreground)), background: .rgb(rgb(role.background ?? .background)))
+        let foreground = role.customForeground ?? rgb(role.foreground)
+        var style = CellStyle(foreground: .rgb(foreground), background: .rgb(rgb(role.background ?? .background)))
         if role.isBold { style.attributes.insert(.bold) }
         if role.isItalic { style.attributes.insert(.italic) }
         if role.isUnderlined { style.attributes.insert(.underline) }

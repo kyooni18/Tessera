@@ -60,9 +60,13 @@ extension ScreenCanvas {
         }
     }
 
-    /// Draws a horizontal gauge `width` cells wide, filled to `fraction` (0...1) in eighths of a cell.
+    /// Draws a horizontal gauge `width` cells wide, filled to `fraction` (0...1) in eighths of a cell. Normally the
+    /// cells after the filled part carry a light `empty` track. With `separate` that track is not drawn, so the cells
+    /// after the bar stay as the canvas had them and a neighbouring bar stays apart instead of the two merging into
+    /// one slab.
     public mutating func drawBar(row: Int, column: Int, width: Int, fraction: Double,
-                                 fill: ScreenLine.Style, empty: ScreenLine.Style = ScreenLine.Style(.borderDim)) {
+                                 fill: ScreenLine.Style, empty: ScreenLine.Style = ScreenLine.Style(.borderDim),
+                                 separate: Bool = false) {
         guard width > 0 else { return }
         let eighths = Int((min(1, max(0, fraction)) * Double(width) * 8).rounded())
         let full = eighths / 8, partial = eighths % 8
@@ -73,7 +77,9 @@ extension ScreenCanvas {
             write(blocks[partial], row: row, column: column + full, style: fill)
             used += 1
         }
-        if used < width { write(String(repeating: "▁", count: width - used), row: row, column: column + used, style: empty) }
+        if !separate, used < width {
+            write(String(repeating: "▁", count: width - used), row: row, column: column + used, style: empty)
+        }
     }
 
     /// Writes `text` right-aligned so that it ends at the right edge of `rect`.

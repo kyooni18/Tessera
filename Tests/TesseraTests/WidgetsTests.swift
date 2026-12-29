@@ -32,6 +32,20 @@ import Testing
         #expect(canvas.text(row: 0).hasPrefix("█▌▁▁"))
     }
 
+    @Test func separateBarsLeaveNoTrackSoNeighboursStayApart() {
+        var canvas = ScreenCanvas(width: 10, height: 1)
+        // Without `separate`, the light track runs to the requested width and touches a neighbour.
+        canvas.drawBar(row: 0, column: 0, width: 4, fraction: 0.5, fill: .plain)
+        canvas.drawBar(row: 0, column: 4, width: 4, fraction: 1.0, fill: .plain)
+        #expect(canvas.text(row: 0) == "██▁▁████  ")
+
+        // With `separate`, the first bar draws only its own cells; the neighbour has a gap to sit against.
+        var apart = ScreenCanvas(width: 10, height: 1)
+        apart.drawBar(row: 0, column: 0, width: 4, fraction: 0.5, fill: .plain, separate: true)
+        apart.drawBar(row: 0, column: 4, width: 4, fraction: 1.0, fill: .plain)
+        #expect(apart.text(row: 0) == "██  ████  ")
+    }
+
     @Test func boxCarriesItsTitle() {
         var canvas = ScreenCanvas(width: 20, height: 3)
         canvas.drawBox(Rect(width: 20, height: 3), title: "Hi")

@@ -1,4 +1,5 @@
 import Foundation
+import TesseraTerminal
 
 /// One row of a screen body, before a terminal draws it.
 public struct ScreenLine: Equatable, Sendable {
@@ -30,6 +31,9 @@ public struct ScreenLine: Equatable, Sendable {
         public var isDim = false
         /// A hyperlink target the terminal can open (OSC 8).
         public var link: String?
+        /// An arbitrary colour for this run, instead of its role's. A heat map with more steps than the roles can give
+        /// each cell its own colour this way; `nil`, the default, draws the role's colour as before.
+        public var customForeground: RGB?
 
         // Keep soft wrap boundaries with each run when a caller paints its text and style onto a canvas.
         struct Copy: Hashable, Sendable {
@@ -50,6 +54,7 @@ public struct ScreenLine: Equatable, Sendable {
             self.isStruck = strike
             self.isDim = dim
             self.link = link
+            self.customForeground = nil
         }
 
         public static let plain = Style()
